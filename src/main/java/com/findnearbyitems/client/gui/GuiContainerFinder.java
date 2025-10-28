@@ -317,34 +317,43 @@ public class GuiContainerFinder extends GuiScreen {
                             totalCount += location.getCount();
                         }
 
-                        // Split Ender Chest entries from world containers
+                        // Split entries: direct container, nested, and Ender Chest
                         int enderCount = 0;
-                        Map<BlockPos, Integer> containerTotals = new HashMap<>();
+                        int nestedCount = 0;
+                        Map<BlockPos, Integer> directContainerTotals = new HashMap<>();
+                        List<String> nestedLocations = new ArrayList<>();
+
                         for (ItemLocationData location : locations) {
                             if (location.isEnderChest()) {
                                 enderCount += location.getCount();
+                                if (location.isNested()) {
+                                    nestedLocations.add("  " + location.getNestedPath() + " x" + location.getCount());
+                                }
+                            } else if (location.isNested()) {
+                                nestedCount += location.getCount();
+                                BlockPos pos = location.getPos();
+                                String locStr = "[" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] " +
+                                               location.getNestedPath() + " x" + location.getCount();
+                                nestedLocations.add("  " + locStr);
                             } else {
                                 BlockPos pos = normalizeDoubleChestPosition(location.getPos());
-                                containerTotals.put(pos, containerTotals.getOrDefault(pos, 0) + location.getCount());
+                                directContainerTotals.put(pos, directContainerTotals.getOrDefault(pos, 0) + location.getCount());
                             }
                         }
 
                         // Add our custom location info after the vanilla tooltip
                         tooltip.add("");
                         tooltip.add("Total: " + totalCount + " item(s)");
-                        if (enderCount > 0) {
-                            tooltip.add("Ender Chest: " + enderCount + " item(s)");
-                        }
 
-                        if (!containerTotals.isEmpty()) {
-                            tooltip.add("Found in " + containerTotals.size() + " container(s):");
-                            tooltip.add("");
+                        // Show direct containers first
+                        if (!directContainerTotals.isEmpty()) {
+                            tooltip.add("Found in " + directContainerTotals.size() + " container(s):");
 
-                            // Show up to 5 container locations
+                            // Show up to 3 direct container locations
                             int count = 0;
-                            for (Map.Entry<BlockPos, Integer> entry : containerTotals.entrySet()) {
-                                if (count >= 5) {
-                                    tooltip.add("... and " + (containerTotals.size() - 5) + " more");
+                            for (Map.Entry<BlockPos, Integer> entry : directContainerTotals.entrySet()) {
+                                if (count >= 3) {
+                                    tooltip.add("  ... and " + (directContainerTotals.size() - 3) + " more");
                                     break;
                                 }
                                 BlockPos pos = entry.getKey();
@@ -352,7 +361,31 @@ public class GuiContainerFinder extends GuiScreen {
                                 tooltip.add("  [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] x" + qty);
                                 count++;
                             }
+                        }
 
+                        // Show nested locations
+                        if (!nestedLocations.isEmpty()) {
+                            tooltip.add("");
+                            tooltip.add("Nested in containers:");
+                            int shown = 0;
+                            for (String nestedLoc : nestedLocations) {
+                                if (shown >= 5) {
+                                    tooltip.add("  ... and " + (nestedLocations.size() - 5) + " more");
+                                    break;
+                                }
+                                tooltip.add(nestedLoc);
+                                shown++;
+                            }
+                        }
+
+                        // Show Ender Chest info if present and not already shown in nested
+                        if (enderCount > 0 && nestedLocations.stream().noneMatch(s -> s.contains("Ender Chest"))) {
+                            tooltip.add("");
+                            tooltip.add("Ender Chest: " + enderCount + " item(s)");
+                        }
+
+                        // Add click hint
+                        if (!directContainerTotals.isEmpty() || nestedCount > 0) {
                             tooltip.add("");
                             tooltip.add("Click to highlight containers");
                         } else if (enderCount > 0) {
