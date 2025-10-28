@@ -25,7 +25,7 @@ public class GuiContainerSlotHighlight {
 
     private static BlockPos lastLookedAtContainer = null;
     private static long lastLookupTime = 0;
-    private static BlockPos currentlyOpenContainer = null;
+    private static boolean isContainerOpen = false;
 
     @SubscribeEvent
     public static void onGuiRenderPost(GuiScreenEvent.DrawScreenEvent.Post event) {
@@ -40,6 +40,12 @@ public class GuiContainerSlotHighlight {
             return;
         }
 
+        // Freeze all highlights when opening any container
+        if (!isContainerOpen) {
+            ContainerHighlighter.freezeAllTimers();
+            isContainerOpen = true;
+        }
+
         // Try to get the container's position
         BlockPos containerPos = getOpenContainerPosition(mc, guiContainer);
         if (containerPos == null) {
@@ -49,12 +55,6 @@ public class GuiContainerSlotHighlight {
         // Check if this container is highlighted
         if (!ContainerHighlighter.isHighlighted(containerPos)) {
             return;
-        }
-
-        // Freeze the timer if we just opened this container
-        if (currentlyOpenContainer == null || !currentlyOpenContainer.equals(containerPos)) {
-            ContainerHighlighter.freezeTimer(containerPos);
-            currentlyOpenContainer = containerPos;
         }
 
         // Get the highlighted slots for this container
@@ -349,15 +349,15 @@ public class GuiContainerSlotHighlight {
     }
 
     /**
-     * Clear cached position when GUI is closed and unfreeze/extend timer
+     * Clear cached position when GUI is closed and unfreeze/extend all timers
      */
     @SubscribeEvent
     public static void onGuiClosed(net.minecraftforge.client.event.GuiOpenEvent event) {
         if (event.getGui() == null || !(event.getGui() instanceof GuiContainer)) {
-            // Unfreeze and extend the timer for the previously open container
-            if (currentlyOpenContainer != null) {
-                ContainerHighlighter.unfreezeTimer(currentlyOpenContainer);
-                currentlyOpenContainer = null;
+            // Unfreeze and extend all timers when closing any container
+            if (isContainerOpen) {
+                ContainerHighlighter.unfreezeAllTimers();
+                isContainerOpen = false;
             }
             lastLookedAtContainer = null;
         }

@@ -114,6 +114,19 @@ public class ContainerHighlighter {
     }
 
     /**
+     * Freezes all highlight timers (when any container is opened)
+     */
+    public static void freezeAllTimers() {
+        long currentTime = System.currentTimeMillis();
+        for (HighlightInfo info : highlightedContainers.values()) {
+            if (!info.frozen) {
+                info.frozenTimeLeft = info.expireTime - currentTime;
+                info.frozen = true;
+            }
+        }
+    }
+
+    /**
      * Unfreezes the highlight timer and extends it (when GUI is closed)
      * If less than 3s left, extends by 3s. Otherwise extends by 1s.
      */
@@ -128,6 +141,26 @@ public class ContainerHighlighter {
             }
             info.expireTime = System.currentTimeMillis() + extension;
             info.frozen = false;
+        }
+    }
+
+    /**
+     * Unfreezes all highlight timers and extends them (when any container is closed)
+     * If less than 3s left, extends by 3s. Otherwise extends by 1s.
+     */
+    public static void unfreezeAllTimers() {
+        long currentTime = System.currentTimeMillis();
+        for (HighlightInfo info : highlightedContainers.values()) {
+            if (info.frozen) {
+                long extension;
+                if (info.frozenTimeLeft < 3000) {
+                    extension = 3000; // 3 seconds
+                } else {
+                    extension = info.frozenTimeLeft + 1000; // Add 1 second to remaining time
+                }
+                info.expireTime = currentTime + extension;
+                info.frozen = false;
+            }
         }
     }
 
@@ -196,8 +229,13 @@ public class ContainerHighlighter {
             BlockPos pos = entry.getKey();
             HighlightInfo info = entry.getValue();
 
-            // Calculate alpha based on remaining time
-            float timeLeft = (info.expireTime - currentTime) / 1000.0f;
+            // Calculate alpha based on remaining time (use frozen time if frozen)
+            float timeLeft;
+            if (info.frozen) {
+                timeLeft = info.frozenTimeLeft / 1000.0f;
+            } else {
+                timeLeft = (info.expireTime - currentTime) / 1000.0f;
+            }
             float alpha = Math.min(1.0f, timeLeft / 2.0f) * highlightColor[3];
 
             if (alpha <= 0) {
@@ -230,7 +268,13 @@ public class ContainerHighlighter {
             BlockPos pos = entry.getKey();
             HighlightInfo info = entry.getValue();
 
-            float timeLeft = (info.expireTime - currentTime) / 1000.0f;
+            // Calculate alpha based on remaining time (use frozen time if frozen)
+            float timeLeft;
+            if (info.frozen) {
+                timeLeft = info.frozenTimeLeft / 1000.0f;
+            } else {
+                timeLeft = (info.expireTime - currentTime) / 1000.0f;
+            }
             float alpha = Math.min(1.0f, timeLeft / 2.0f);
 
             if (alpha <= 0) {
