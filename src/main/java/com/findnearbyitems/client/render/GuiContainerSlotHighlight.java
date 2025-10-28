@@ -71,9 +71,25 @@ public class GuiContainerSlotHighlight {
     }
 
     /**
+     * Checks if the GUI is an Ender Chest GUI
+     */
+    private static boolean isEnderChestGui(GuiContainer gui) {
+        String className = gui.getClass().getSimpleName().toLowerCase();
+        return className.contains("enderchest") ||
+               (gui.inventorySlots != null &&
+                gui.inventorySlots.getClass().getSimpleName().toLowerCase().contains("enderchest"));
+    }
+
+    /**
      * Gets the BlockPos of the container that's currently open
      */
     private static BlockPos getOpenContainerPosition(Minecraft mc, GuiContainer guiContainer) {
+        // Check if this is an Ender Chest GUI
+        if (isEnderChestGui(guiContainer)) {
+            // Use BlockPos.ORIGIN as marker for Ender Chest
+            return BlockPos.ORIGIN;
+        }
+
         // Use cached position if we just looked at it (within 500ms)
         long currentTime = System.currentTimeMillis();
         if (lastLookedAtContainer != null && (currentTime - lastLookupTime) < 500) {
@@ -190,9 +206,9 @@ public class GuiContainerSlotHighlight {
         float b = ModConfig.highlightColorB / 255.0f;
 
         // Calculate pulsing alpha based on time (smooth 0 to 1 range)
-        float time = (System.currentTimeMillis() % 2000) / 2000.0f;
+        float time = (System.currentTimeMillis() % 1500) / 1500.0f;
         float pulse = (float) Math.sin(time * Math.PI * 2) * 0.5f + 0.5f; // Normalize to 0-1
-        float pulseAlpha = 0.15f + pulse * 0.25f; // Range: 0.15 to 0.4 (subtle glow)
+        float pulseAlpha = 0.3f + pulse * 0.35f; // Range: 0.3 to 0.65 (more prominent)
 
         for (Slot slot : container.inventorySlots) {
             // Only highlight slots that belong to the container (not player inventory)
@@ -201,12 +217,15 @@ public class GuiContainerSlotHighlight {
                 int slotX = guiLeft + slot.xPos;
                 int slotY = guiTop + slot.yPos;
 
-                // Draw glowing border
+                // Draw outer glow (larger, softer)
+                drawGlowEffect(slotX, slotY, 16, 16, r, g, b, pulseAlpha * 0.5f, 4);
+
+                // Draw bright border
                 drawGlowingBorder(slotX, slotY, 16, 16, r, g, b, pulseAlpha);
 
-                // Draw semi-transparent overlay
+                // Draw semi-transparent overlay with more opacity
                 drawRect(slotX, slotY, slotX + 16, slotY + 16,
-                    toColor(r, g, b, pulseAlpha * 0.3f));
+                    toColor(r, g, b, pulseAlpha * 0.4f));
             }
         }
 
@@ -216,27 +235,39 @@ public class GuiContainerSlotHighlight {
     }
 
     /**
+     * Draws a soft glow effect around a slot
+     */
+    private static void drawGlowEffect(int x, int y, int width, int height, float r, float g, float b, float alpha, int glowSize) {
+        for (int i = glowSize; i > 0; i--) {
+            float layerAlpha = alpha * (1.0f - (float)i / glowSize) * 0.5f;
+            int offset = i;
+
+            // Top
+            drawRect(x - offset, y - offset, x + width + offset, y - offset + 1,
+                    toColor(r, g, b, layerAlpha));
+            // Bottom
+            drawRect(x - offset, y + height + offset - 1, x + width + offset, y + height + offset,
+                    toColor(r, g, b, layerAlpha));
+            // Left
+            drawRect(x - offset, y - offset, x - offset + 1, y + height + offset,
+                    toColor(r, g, b, layerAlpha));
+            // Right
+            drawRect(x + width + offset - 1, y - offset, x + width + offset, y + height + offset,
+                    toColor(r, g, b, layerAlpha));
+        }
+    }
+
+    /**
      * Draws a glowing border around a slot
      */
     private static void drawGlowingBorder(int x, int y, int width, int height, float r, float g, float b, float alpha) {
-        int borderThickness = 2;
+        // Bright inner border (2 pixels thick for more prominence)
+        drawRect(x - 2, y - 2, x + width + 2, y - 1, toColor(r, g, b, alpha * 0.8f));
+        drawRect(x - 2, y + height + 1, x + width + 2, y + height + 2, toColor(r, g, b, alpha * 0.8f));
+        drawRect(x - 2, y - 1, x - 1, y + height + 1, toColor(r, g, b, alpha * 0.8f));
+        drawRect(x + width + 1, y - 1, x + width + 2, y + height + 1, toColor(r, g, b, alpha * 0.8f));
 
-        // Outer glow (softer)
-        float outerAlpha = alpha * 0.5f;
-        drawRect(x - borderThickness, y - borderThickness,
-                x + width + borderThickness, y,
-                toColor(r, g, b, outerAlpha));
-        drawRect(x - borderThickness, y + height,
-                x + width + borderThickness, y + height + borderThickness,
-                toColor(r, g, b, outerAlpha));
-        drawRect(x - borderThickness, y,
-                x, y + height,
-                toColor(r, g, b, outerAlpha));
-        drawRect(x + width, y,
-                x + width + borderThickness, y + height,
-                toColor(r, g, b, outerAlpha));
-
-        // Inner border (brighter)
+        // Very bright inner line
         drawRect(x - 1, y - 1, x + width + 1, y, toColor(r, g, b, alpha));
         drawRect(x - 1, y + height, x + width + 1, y + height + 1, toColor(r, g, b, alpha));
         drawRect(x - 1, y, x, y + height, toColor(r, g, b, alpha));

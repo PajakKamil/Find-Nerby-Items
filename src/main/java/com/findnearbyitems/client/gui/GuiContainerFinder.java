@@ -440,98 +440,131 @@ public class GuiContainerFinder extends GuiScreen {
         List<ItemLocationData> locations = itemMap.get(clickedStack);
 
         if (locations != null && !locations.isEmpty()) {
-            // Group locations by container position
-            // Track slots ONLY for direct (non-nested) items
-            Map<BlockPos, Set<Integer>> positionDirectSlots = new HashMap<>();
-            Map<BlockPos, List<String>> positionNestedPaths = new HashMap<>();
-            boolean hasEnderOnly = true;
+            // Separate world containers from Ender Chest
+            Map<BlockPos, Set<Integer>> worldContainerSlots = new HashMap<>();
+            Map<BlockPos, List<String>> worldNestedPaths = new HashMap<>();
+            List<String> enderDirectSlots = new ArrayList<>();
+            List<String> enderNestedPaths = new ArrayList<>();
 
             for (ItemLocationData location : locations) {
-                if (!location.isEnderChest()) {
+                if (location.isEnderChest()) {
+                    // Ender Chest items
+                    if (location.isNested()) {
+                        enderNestedPaths.add(location.getNestedPath() + " x" + location.getCount());
+                    } else {
+                        if (location.getSlot() >= 0) {
+                            enderDirectSlots.add("Slot " + location.getSlot() + " x" + location.getCount());
+                        } else {
+                            enderDirectSlots.add("x" + location.getCount());
+                        }
+                    }
+                } else {
+                    // World container items
                     BlockPos pos = location.getPos();
 
-                    if (!positionDirectSlots.containsKey(pos)) {
-                        positionDirectSlots.put(pos, new HashSet<>());
-                        positionNestedPaths.put(pos, new ArrayList<>());
+                    if (!worldContainerSlots.containsKey(pos)) {
+                        worldContainerSlots.put(pos, new HashSet<>());
+                        worldNestedPaths.put(pos, new ArrayList<>());
                     }
 
                     if (location.isNested()) {
-                        // Nested item - just record the path, don't track slot
-                        positionNestedPaths.get(pos).add(location.getNestedPath() + " (" + location.getCount() + ")");
+                        worldNestedPaths.get(pos).add(location.getNestedPath() + " (" + location.getCount() + ")");
                     } else {
-                        // Direct item - track the slot number
                         if (location.getSlot() >= 0) {
-                            positionDirectSlots.get(pos).add(location.getSlot());
+                            worldContainerSlots.get(pos).add(location.getSlot());
                         }
                     }
-
-                    hasEnderOnly = false;
                 }
             }
 
-            if (positionDirectSlots.isEmpty()) {
-                // Only Ender Chest matches exist; nothing to highlight in world
-                mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(
-                    "Item found in your Ender Chest; nothing to highlight"
-                ));
-                return;
-            }
-
-            // Build detailed message with slot information
             StringBuilder message = new StringBuilder("Found " + clickedStack.getDisplayName() + ":\n");
-            int containerCount = 0;
+            boolean hasWorldContainers = !worldContainerSlots.isEmpty();
+            boolean hasEnderChest = !enderDirectSlots.isEmpty() || !enderNestedPaths.isEmpty();
 
-            for (BlockPos pos : positionDirectSlots.keySet()) {
-                Set<Integer> directSlots = positionDirectSlots.get(pos);
-                List<String> nestedPaths = positionNestedPaths.get(pos);
+            // Handle world containers
+            if (hasWorldContainers) {
+                message.append("\nWorld Containers:\n");
+                int containerCount = 0;
 
-                // Highlight this container
-                // Pass slot numbers only if there are direct (non-nested) items
-                ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), directSlots);
+                for (BlockPos pos : worldContainerSlots.keySet()) {
+                    Set<Integer> directSlots = worldContainerSlots.get(pos);
+                    List<String> nestedPaths = worldNestedPaths.get(pos);
 
-                // Collect all info for this position
-                List<String> allDetails = new ArrayList<>();
-                int totalInContainer = 0;
-
-                // Add direct items with slot numbers
-                for (ItemLocationData location : locations) {
-                    if (location.getPos().equals(pos) && !location.isEnderChest() && !location.isNested()) {
-                        if (location.getSlot() >= 0) {
-                            allDetails.add("Slot " + location.getSlot() + " x" + location.getCount());
-                        } else {
-                            allDetails.add("x" + location.getCount());
+                    // Highlight the container with slot numbers
+                    Set<Integer> allSlotsToHighlight = new HashSet<>(directSlots);
+                    for (String nestedPath : nestedPaths) {
+                        Integer parentSlot = extractParentSlot(nestedPath);
+                        if (parentSlot != null) {
+                            allSlotsToHighlight.add(parentSlot);
                         }
-                        totalInContainer += location.getCount();
+                    }
+
+                    ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), allSlotsToHighlight);
+
+                    // Collect details
+                    List<String> allDetails = new ArrayList<>();
+                    int totalInContainer = 0;
+
+                    for (ItemLocationData location : locations) {
+                        if (location.getPos().equals(pos) && !location.isEnderChest() && !location.isNested()) {
+                            if (location.getSlot() >= 0) {
+                                allDetails.add("Slot " + location.getSlot() + " x" + location.getCount());
+                            } else {
+                                allDetails.add("x" + location.getCount());
+                            }
+                            totalInContainer += location.getCount();
+                        }
+                    }
+
+                    allDetails.addAll(nestedPaths);
+                    for (ItemLocationData location : locations) {
+                        if (location.getPos().equals(pos) && !location.isEnderChest() && location.isNested()) {
+                            totalInContainer += location.getCount();
+                        }
+                    }
+
+                    message.append("  [").append(pos.getX()).append(", ")
+                           .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
+
+                    if (allDetails.size() <= 3) {
+                        message.append(String.join(", ", allDetails));
+                    } else {
+                        message.append(totalInContainer).append(" total in ")
+                               .append(allDetails.size()).append(" location(s)");
+                    }
+                    message.append("\n");
+
+                    containerCount++;
+                    if (containerCount >= 5) {
+                        int remaining = worldContainerSlots.size() - 5;
+                        if (remaining > 0) {
+                            message.append("  ... and ").append(remaining).append(" more\n");
+                        }
+                        break;
                     }
                 }
+            }
 
-                // Add nested items
-                allDetails.addAll(nestedPaths);
-                for (ItemLocationData location : locations) {
-                    if (location.getPos().equals(pos) && !location.isEnderChest() && location.isNested()) {
-                        totalInContainer += location.getCount();
-                    }
+            // Handle Ender Chest separately
+            if (hasEnderChest) {
+                if (hasWorldContainers) {
+                    message.append("\n");
+                }
+                message.append("Ender Chest:\n");
+
+                // Show direct items
+                for (String slot : enderDirectSlots) {
+                    message.append("  ").append(slot).append("\n");
                 }
 
-                message.append("  [").append(pos.getX()).append(", ")
-                       .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
-
-                if (allDetails.size() <= 3) {
-                    message.append(String.join(", ", allDetails));
-                } else {
-                    message.append(totalInContainer).append(" total in ")
-                           .append(allDetails.size()).append(" location(s)");
+                // Show nested items
+                for (String nestedPath : enderNestedPaths) {
+                    message.append("  ").append(nestedPath).append("\n");
                 }
-                message.append("\n");
+            }
 
-                containerCount++;
-                if (containerCount >= 5) {
-                    int remaining = positionDirectSlots.size() - 5;
-                    if (remaining > 0) {
-                        message.append("  ... and ").append(remaining).append(" more containers\n");
-                    }
-                    break;
-                }
+            if (!hasWorldContainers && !hasEnderChest) {
+                message.append("No locations found!");
             }
 
             mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(message.toString().trim()));
@@ -542,6 +575,41 @@ public class GuiContainerFinder extends GuiScreen {
      * Normalizes double chest positions so both halves map to the same position.
      * This prevents highlighting the same double chest twice.
      */
+    /**
+     * Extracts the parent slot number from a nested path
+     * E.g., "Slot 5 (Shulker Box) → Slot 12" returns 5
+     * E.g., "Ender Chest Slot 3 (Shulker Box) → Slot 7" returns 3
+     */
+    private Integer extractParentSlot(String nestedPath) {
+        if (nestedPath == null || nestedPath.isEmpty()) {
+            return null;
+        }
+
+        // Look for pattern "Slot X (" at the beginning or after "Ender Chest "
+        String pattern = "Slot ";
+        int slotIndex = nestedPath.indexOf(pattern);
+        if (slotIndex == -1) {
+            return null;
+        }
+
+        // Extract the number after "Slot "
+        int startIndex = slotIndex + pattern.length();
+        int endIndex = startIndex;
+        while (endIndex < nestedPath.length() && Character.isDigit(nestedPath.charAt(endIndex))) {
+            endIndex++;
+        }
+
+        if (endIndex > startIndex) {
+            try {
+                return Integer.parseInt(nestedPath.substring(startIndex, endIndex));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
     private BlockPos normalizeDoubleChestPosition(BlockPos pos) {
         if (mc.world == null) {
             return pos;
