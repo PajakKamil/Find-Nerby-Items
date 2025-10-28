@@ -1,0 +1,16 @@
+[
+{
+  "modid": "findnearbyitems",
+  "name": "Find Nearby Items",
+  "description": "Shows all items in nearby containers with a GUI. Click on items to highlight their containers.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "",
+  "updateUrl": "",
+  "authorList": ["FindNearbyItems"],
+  "credits": "",
+  "logoFile": "",
+  "screenshots": [],
+  "dependencies": []
+}
+]
