@@ -23,16 +23,24 @@ public class ContainerHighlighter {
     private static class HighlightInfo {
         final long expireTime;
         final List<String> itemNames;
+        final Map<String, Set<Integer>> itemSlots; // Map of item name -> set of slot numbers
 
-        HighlightInfo(long expireTime, String itemName) {
+        HighlightInfo(long expireTime, String itemName, Set<Integer> slots) {
             this.expireTime = expireTime;
             this.itemNames = new ArrayList<>();
             this.itemNames.add(itemName);
+            this.itemSlots = new HashMap<>();
+            this.itemSlots.put(itemName, new HashSet<>(slots));
         }
 
-        void addItem(String itemName) {
+        void addItem(String itemName, Set<Integer> slots) {
             if (!itemNames.contains(itemName)) {
                 itemNames.add(itemName);
+            }
+            if (itemSlots.containsKey(itemName)) {
+                itemSlots.get(itemName).addAll(slots);
+            } else {
+                itemSlots.put(itemName, new HashSet<>(slots));
             }
         }
     }
@@ -52,23 +60,48 @@ public class ContainerHighlighter {
     }
 
     public static void highlightContainer(BlockPos pos, String itemName) {
+        highlightContainer(pos, itemName, new HashSet<>());
+    }
+
+    public static void highlightContainer(BlockPos pos, String itemName, Set<Integer> slots) {
         long expireTime = System.currentTimeMillis() + (ModConfig.highlightDuration * 1000L);
 
         // Highlight only the exact position provided (do not auto-extend to adjacent chests)
         if (highlightedContainers.containsKey(pos)) {
             // Merge item names and reset the timer by creating a new entry with updated expire time
             HighlightInfo existing = highlightedContainers.get(pos);
-            HighlightInfo updated = new HighlightInfo(expireTime, existing.itemNames.get(0));
+            HighlightInfo updated = new HighlightInfo(expireTime, existing.itemNames.get(0),
+                existing.itemSlots.getOrDefault(existing.itemNames.get(0), new HashSet<>()));
             // Preserve all previously highlighted item names
             for (int i = 1; i < existing.itemNames.size(); i++) {
-                updated.addItem(existing.itemNames.get(i));
+                String name = existing.itemNames.get(i);
+                updated.addItem(name, existing.itemSlots.getOrDefault(name, new HashSet<>()));
             }
             // Ensure the new item name is included as well
-            updated.addItem(itemName);
+            updated.addItem(itemName, slots);
             highlightedContainers.put(pos, updated);
         } else {
-            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName));
+            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName, slots));
         }
+    }
+
+    /**
+     * Gets the highlighted slots for a specific container position
+     * Returns a map of item name -> set of slot indices
+     */
+    public static Map<String, Set<Integer>> getHighlightedSlots(BlockPos pos) {
+        HighlightInfo info = highlightedContainers.get(pos);
+        if (info != null) {
+            return new HashMap<>(info.itemSlots);
+        }
+        return new HashMap<>();
+    }
+
+    /**
+     * Checks if a container at the given position is currently highlighted
+     */
+    public static boolean isHighlighted(BlockPos pos) {
+        return highlightedContainers.containsKey(pos);
     }
 
     @SubscribeEvent

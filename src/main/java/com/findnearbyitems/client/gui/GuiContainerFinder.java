@@ -440,17 +440,36 @@ public class GuiContainerFinder extends GuiScreen {
         List<ItemLocationData> locations = itemMap.get(clickedStack);
 
         if (locations != null && !locations.isEmpty()) {
-            // Collect exact container positions (no normalization) to highlight only those that actually contain the item
-            Set<BlockPos> uniquePositions = new HashSet<>();
+            // Group locations by container position
+            // Track slots ONLY for direct (non-nested) items
+            Map<BlockPos, Set<Integer>> positionDirectSlots = new HashMap<>();
+            Map<BlockPos, List<String>> positionNestedPaths = new HashMap<>();
             boolean hasEnderOnly = true;
+
             for (ItemLocationData location : locations) {
                 if (!location.isEnderChest()) {
-                    uniquePositions.add(location.getPos());
+                    BlockPos pos = location.getPos();
+
+                    if (!positionDirectSlots.containsKey(pos)) {
+                        positionDirectSlots.put(pos, new HashSet<>());
+                        positionNestedPaths.put(pos, new ArrayList<>());
+                    }
+
+                    if (location.isNested()) {
+                        // Nested item - just record the path, don't track slot
+                        positionNestedPaths.get(pos).add(location.getNestedPath() + " (" + location.getCount() + ")");
+                    } else {
+                        // Direct item - track the slot number
+                        if (location.getSlot() >= 0) {
+                            positionDirectSlots.get(pos).add(location.getSlot());
+                        }
+                    }
+
                     hasEnderOnly = false;
                 }
             }
 
-            if (uniquePositions.isEmpty()) {
+            if (positionDirectSlots.isEmpty()) {
                 // Only Ender Chest matches exist; nothing to highlight in world
                 mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(
                     "Item found in your Ender Chest; nothing to highlight"
@@ -458,13 +477,64 @@ public class GuiContainerFinder extends GuiScreen {
                 return;
             }
 
-            for (BlockPos pos : uniquePositions) {
-                ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName());
+            // Build detailed message with slot information
+            StringBuilder message = new StringBuilder("Found " + clickedStack.getDisplayName() + ":\n");
+            int containerCount = 0;
+
+            for (BlockPos pos : positionDirectSlots.keySet()) {
+                Set<Integer> directSlots = positionDirectSlots.get(pos);
+                List<String> nestedPaths = positionNestedPaths.get(pos);
+
+                // Highlight this container
+                // Pass slot numbers only if there are direct (non-nested) items
+                ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), directSlots);
+
+                // Collect all info for this position
+                List<String> allDetails = new ArrayList<>();
+                int totalInContainer = 0;
+
+                // Add direct items with slot numbers
+                for (ItemLocationData location : locations) {
+                    if (location.getPos().equals(pos) && !location.isEnderChest() && !location.isNested()) {
+                        if (location.getSlot() >= 0) {
+                            allDetails.add("Slot " + location.getSlot() + " x" + location.getCount());
+                        } else {
+                            allDetails.add("x" + location.getCount());
+                        }
+                        totalInContainer += location.getCount();
+                    }
+                }
+
+                // Add nested items
+                allDetails.addAll(nestedPaths);
+                for (ItemLocationData location : locations) {
+                    if (location.getPos().equals(pos) && !location.isEnderChest() && location.isNested()) {
+                        totalInContainer += location.getCount();
+                    }
+                }
+
+                message.append("  [").append(pos.getX()).append(", ")
+                       .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
+
+                if (allDetails.size() <= 3) {
+                    message.append(String.join(", ", allDetails));
+                } else {
+                    message.append(totalInContainer).append(" total in ")
+                           .append(allDetails.size()).append(" location(s)");
+                }
+                message.append("\n");
+
+                containerCount++;
+                if (containerCount >= 5) {
+                    int remaining = positionDirectSlots.size() - 5;
+                    if (remaining > 0) {
+                        message.append("  ... and ").append(remaining).append(" more containers\n");
+                    }
+                    break;
+                }
             }
 
-            mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(
-                "Highlighting " + uniquePositions.size() + " container(s) with " + clickedStack.getDisplayName()
-            ));
+            mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(message.toString().trim()));
         }
     }
 

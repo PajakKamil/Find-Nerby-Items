@@ -64,7 +64,8 @@ public class PacketRequestScan implements IMessage {
 
                         if (te instanceof IInventory) {
                             IInventory inventory = (IInventory) te;
-                            scanInventory(inventory, pos, itemMap);
+                            // Pass world to scanInventory for double chest detection
+                            scanInventoryWithWorld(inventory, pos, itemMap, world);
                         }
                     }
                 }
@@ -82,13 +83,32 @@ public class PacketRequestScan implements IMessage {
         }
 
         private void scanInventory(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap) {
-            scanInventoryRecursive(inventory, pos, itemMap, "", 0);
+            scanInventoryRecursive(inventory, pos, itemMap, "", 0, null);
         }
 
-        private void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, String parentPath, int depth) {
+        private void scanInventoryWithWorld(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, World world) {
+            scanInventoryRecursive(inventory, pos, itemMap, "", 0, world);
+        }
+
+        private void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, String parentPath, int depth, World world) {
             // Prevent infinite recursion (max 5 levels of nesting)
             if (depth > 5) {
                 return;
+            }
+
+            // For double chests, normalize position and adjust slot numbers
+            BlockPos normalizedPos = pos;
+            int slotOffset = 0;
+
+            if (world != null && parentPath.isEmpty()) { // Only for direct containers, not nested
+                TileEntity te = world.getTileEntity(pos);
+                if (te instanceof net.minecraft.tileentity.TileEntityChest) {
+                    normalizedPos = normalizeDoubleChestPosition(world, pos);
+                    // If normalized position is different, this is the "second half"
+                    if (!normalizedPos.equals(pos)) {
+                        slotOffset = 27; // Offset for second half of double chest
+                    }
+                }
             }
 
             for (int i = 0; i < inventory.getSizeInventory(); i++) {
@@ -102,7 +122,9 @@ public class PacketRequestScan implements IMessage {
                         itemMap.put(key, new ArrayList<>());
                     }
 
-                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), pos, false, parentPath));
+                    // For direct items, pass the slot number (adjusted for double chest); for nested, pass -1
+                    int slotNum = parentPath.isEmpty() ? (i + slotOffset) : -1;
+                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), normalizedPos, false, parentPath, slotNum));
 
                     // Check for nested inventories
                     if (hasNestedInventory(stack)) {
@@ -122,13 +144,13 @@ public class PacketRequestScan implements IMessage {
                                     }
 
                                     String fullPath = nestedPath + " \u2192 Slot " + slot;
-                                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath));
+                                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), normalizedPos, false, fullPath, -1));
 
                                     // Recursively check for further nesting
                                     if (hasNestedInventory(nestedStack)) {
                                         List<ItemStack> deeperNested = extractNestedItems(nestedStack);
                                         if (!deeperNested.isEmpty()) {
-                                            scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1);
+                                            scanNestedItemList(deeperNested, normalizedPos, itemMap, fullPath, depth + 1);
                                         }
                                     }
                                 }
@@ -155,7 +177,7 @@ public class PacketRequestScan implements IMessage {
                     }
 
                     String fullPath = parentPath + " \u2192 Slot " + slot;
-                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath));
+                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath, -1));
 
                     if (hasNestedInventory(nestedStack)) {
                         List<ItemStack> deeperNested = extractNestedItems(nestedStack);
@@ -284,7 +306,7 @@ public class PacketRequestScan implements IMessage {
                         itemMap.put(key, new ArrayList<>());
                     }
                     // Use a sentinel position (ORIGIN) and flag as Ender Chest; GUI will handle specially
-                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), BlockPos.ORIGIN, true, ""));
+                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), BlockPos.ORIGIN, true, "", i));
 
                     // Also scan nested inventories in Ender Chest
                     if (hasNestedInventory(stack)) {
@@ -302,7 +324,7 @@ public class PacketRequestScan implements IMessage {
                                     }
 
                                     String fullPath = nestedPath + " \u2192 Slot " + slot;
-                                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath));
+                                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath, -1));
 
                                     // Recursively check for further nesting
                                     if (hasNestedInventory(nestedStack)) {
@@ -335,7 +357,7 @@ public class PacketRequestScan implements IMessage {
                     }
 
                     String fullPath = parentPath + " \u2192 Slot " + slot;
-                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath));
+                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath, -1));
 
                     if (hasNestedInventory(nestedStack)) {
                         List<ItemStack> deeperNested = extractNestedItems(nestedStack);
@@ -345,6 +367,51 @@ public class PacketRequestScan implements IMessage {
                     }
                 }
             }
+        }
+
+        /**
+         * Normalizes double chest positions so both halves map to the same position
+         */
+        private BlockPos normalizeDoubleChestPosition(World world, BlockPos pos) {
+            TileEntity te = world.getTileEntity(pos);
+            if (!(te instanceof net.minecraft.tileentity.TileEntityChest)) {
+                return pos;
+            }
+
+            // Check all four adjacent positions for another chest
+            BlockPos[] adjacentPositions = {
+                pos.north(),  // -Z
+                pos.south(),  // +Z
+                pos.west(),   // -X
+                pos.east()    // +X
+            };
+
+            BlockPos minPos = pos;
+            long minKey = getPositionKey(pos);
+
+            for (BlockPos adjacentPos : adjacentPositions) {
+                TileEntity adjacentTe = world.getTileEntity(adjacentPos);
+                if (adjacentTe instanceof net.minecraft.tileentity.TileEntityChest) {
+                    // Found adjacent chest - use consistent ordering
+                    long adjKey = getPositionKey(adjacentPos);
+                    if (adjKey < minKey) {
+                        minPos = adjacentPos;
+                        minKey = adjKey;
+                    }
+                }
+            }
+
+            return minPos;
+        }
+
+        /**
+         * Creates a unique sorting key for BlockPos to ensure consistent ordering
+         */
+        private long getPositionKey(BlockPos pos) {
+            long x = (long)(pos.getX() & 0x3FFFFFF);
+            long z = (long)(pos.getZ() & 0x3FFFFFF);
+            long y = (long)(pos.getY() & 0xFFF);
+            return (x << 38) | (z << 12) | y;
         }
     }
 }
