@@ -25,6 +25,9 @@ public class GuiContainerFinder extends GuiScreen {
     private static final int ITEM_SPACING = 2;
     private static final int ITEMS_PER_ROW = 12;
 
+    // Visual indicator color for items present in the player's Ender Chest
+    private static final int ENDER_BORDER_COLOR = 0xFF7E3FF2; // Ender-themed purple
+
     private int guiLeft;
     private int guiTop;
 
@@ -234,8 +237,21 @@ public class GuiContainerFinder extends GuiScreen {
                 int x = startX + col * (ITEM_SIZE + ITEM_SPACING);
                 int y = startY + row * (ITEM_SIZE + ITEM_SPACING);
 
-                // Draw item slot background with better styling
-                drawRect(x - 1, y - 1, x + 17, y + 17, 0xFF555555); // Outer border
+                // Determine if this item exists in Ender Chest to apply a special visual indicator
+                List<ItemLocationData> locations = itemMap.get(stack);
+                boolean hasEnder = false;
+                if (locations != null) {
+                    for (ItemLocationData loc : locations) {
+                        if (loc.isEnderChest()) {
+                            hasEnder = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Draw item slot background with better styling; use Ender-themed border if present in Ender Chest
+                int outerColor = hasEnder ? ENDER_BORDER_COLOR : 0xFF555555;
+                drawRect(x - 1, y - 1, x + 17, y + 17, outerColor); // Outer border
                 drawRect(x, y, x + 16, y + 16, 0xFF1E1E1E); // Inner background
 
                 // Draw subtle highlight on hover
@@ -250,7 +266,6 @@ public class GuiContainerFinder extends GuiScreen {
                 this.itemRender.renderItemOverlayIntoGUI(this.fontRenderer, stack, x, y, "");
 
                 // Draw count (total sum of items)
-                List<ItemLocationData> locations = itemMap.get(stack);
                 int totalCount = 0;
                 if (locations != null) {
                     for (ItemLocationData location : locations) {
@@ -302,34 +317,48 @@ public class GuiContainerFinder extends GuiScreen {
                             totalCount += location.getCount();
                         }
 
-                        // Normalize double chest positions for accurate container count
+                        // Split Ender Chest entries from world containers
+                        int enderCount = 0;
                         Map<BlockPos, Integer> containerTotals = new HashMap<>();
                         for (ItemLocationData location : locations) {
-                            BlockPos pos = normalizeDoubleChestPosition(location.getPos());
-                            containerTotals.put(pos, containerTotals.getOrDefault(pos, 0) + location.getCount());
+                            if (location.isEnderChest()) {
+                                enderCount += location.getCount();
+                            } else {
+                                BlockPos pos = normalizeDoubleChestPosition(location.getPos());
+                                containerTotals.put(pos, containerTotals.getOrDefault(pos, 0) + location.getCount());
+                            }
                         }
 
                         // Add our custom location info after the vanilla tooltip
                         tooltip.add("");
                         tooltip.add("Total: " + totalCount + " item(s)");
-                        tooltip.add("Found in " + containerTotals.size() + " container(s):");
-                        tooltip.add("");
-
-                        // Show up to 5 container locations
-                        int count = 0;
-                        for (Map.Entry<BlockPos, Integer> entry : containerTotals.entrySet()) {
-                            if (count >= 5) {
-                                tooltip.add("... and " + (containerTotals.size() - 5) + " more");
-                                break;
-                            }
-                            BlockPos pos = entry.getKey();
-                            int qty = entry.getValue();
-                            tooltip.add("  [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] x" + qty);
-                            count++;
+                        if (enderCount > 0) {
+                            tooltip.add("Ender Chest: " + enderCount + " item(s)");
                         }
 
-                        tooltip.add("");
-                        tooltip.add("Click to highlight containers");
+                        if (!containerTotals.isEmpty()) {
+                            tooltip.add("Found in " + containerTotals.size() + " container(s):");
+                            tooltip.add("");
+
+                            // Show up to 5 container locations
+                            int count = 0;
+                            for (Map.Entry<BlockPos, Integer> entry : containerTotals.entrySet()) {
+                                if (count >= 5) {
+                                    tooltip.add("... and " + (containerTotals.size() - 5) + " more");
+                                    break;
+                                }
+                                BlockPos pos = entry.getKey();
+                                int qty = entry.getValue();
+                                tooltip.add("  [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] x" + qty);
+                                count++;
+                            }
+
+                            tooltip.add("");
+                            tooltip.add("Click to highlight containers");
+                        } else if (enderCount > 0) {
+                            tooltip.add("");
+                            tooltip.add("Ender Chest items cannot be highlighted");
+                        }
                     }
 
                     this.drawHoveringText(tooltip, mouseX, mouseY);
@@ -380,8 +409,20 @@ public class GuiContainerFinder extends GuiScreen {
         if (locations != null && !locations.isEmpty()) {
             // Collect exact container positions (no normalization) to highlight only those that actually contain the item
             Set<BlockPos> uniquePositions = new HashSet<>();
+            boolean hasEnderOnly = true;
             for (ItemLocationData location : locations) {
-                uniquePositions.add(location.getPos());
+                if (!location.isEnderChest()) {
+                    uniquePositions.add(location.getPos());
+                    hasEnderOnly = false;
+                }
+            }
+
+            if (uniquePositions.isEmpty()) {
+                // Only Ender Chest matches exist; nothing to highlight in world
+                mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(
+                    "Item found in your Ender Chest; nothing to highlight"
+                ));
+                return;
             }
 
             for (BlockPos pos : uniquePositions) {

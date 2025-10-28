@@ -65,6 +65,9 @@ public class PacketRequestScan implements IMessage {
                 }
             }
 
+            // Also include the player's Ender Chest inventory
+            scanEnderChest(player, itemMap);
+
             if (ModConfig.debugMode) {
                 FindNearbyItems.logger.info("Server: Found " + itemMap.size() + " unique item types");
             }
@@ -97,6 +100,30 @@ public class PacketRequestScan implements IMessage {
                 }
             }
             return null;
+        }
+
+        private void scanEnderChest(EntityPlayerMP player, Map<ItemStackWrapper, List<ItemLocationData>> itemMap) {
+            IInventory ender = player.getInventoryEnderChest();
+            if (ender == null) {
+                return;
+            }
+
+            if (ModConfig.debugMode) {
+                FindNearbyItems.logger.info("Server: Including Ender Chest items for player " + player.getName());
+            }
+
+            for (int i = 0; i < ender.getSizeInventory(); i++) {
+                ItemStack stack = ender.getStackInSlot(i);
+                if (!stack.isEmpty()) {
+                    ItemStackWrapper key = findSimilarStack(itemMap.keySet(), stack);
+                    if (key == null) {
+                        key = new ItemStackWrapper(stack);
+                        itemMap.put(key, new ArrayList<>());
+                    }
+                    // Use a sentinel position (ORIGIN) and flag as Ender Chest; GUI will handle specially
+                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), BlockPos.ORIGIN, true));
+                }
+            }
         }
     }
 }
