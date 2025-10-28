@@ -38,46 +38,36 @@ public class ContainerHighlighter {
     }
 
     private static final Map<BlockPos, HighlightInfo> highlightedContainers = new HashMap<>();
-    private static final float[] HIGHLIGHT_COLOR = {0.0f, 1.0f, 1.0f, 0.5f}; // Cyan with transparency
+
+    /**
+     * Get highlight color from config as float array [R, G, B, A] in range 0.0-1.0
+     */
+    private static float[] getHighlightColor() {
+        return new float[] {
+            ModConfig.highlightColorR / 255.0f,
+            ModConfig.highlightColorG / 255.0f,
+            ModConfig.highlightColorB / 255.0f,
+            ModConfig.highlightColorAlpha / 255.0f
+        };
+    }
 
     public static void highlightContainer(BlockPos pos, String itemName) {
         long expireTime = System.currentTimeMillis() + (ModConfig.highlightDuration * 1000L);
 
-        // Highlight the main position
+        // Highlight only the exact position provided (do not auto-extend to adjacent chests)
         if (highlightedContainers.containsKey(pos)) {
-            // Container already highlighted, add this item to the list
-            highlightedContainers.get(pos).addItem(itemName);
-        } else {
-            // New highlight
-            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName));
-        }
-
-        // Check if this is a double chest and highlight the other half too
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world != null) {
-            net.minecraft.tileentity.TileEntity te = mc.world.getTileEntity(pos);
-            if (te instanceof net.minecraft.tileentity.TileEntityChest) {
-                // Check all four adjacent positions for another chest
-                BlockPos[] adjacentPositions = {
-                    pos.north(),
-                    pos.south(),
-                    pos.east(),
-                    pos.west()
-                };
-
-                for (BlockPos adjacentPos : adjacentPositions) {
-                    net.minecraft.tileentity.TileEntity adjacentTe = mc.world.getTileEntity(adjacentPos);
-                    if (adjacentTe instanceof net.minecraft.tileentity.TileEntityChest) {
-                        // Found the other half of the double chest - highlight it too
-                        if (highlightedContainers.containsKey(adjacentPos)) {
-                            highlightedContainers.get(adjacentPos).addItem(itemName);
-                        } else {
-                            highlightedContainers.put(adjacentPos, new HighlightInfo(expireTime, itemName));
-                        }
-                        break; // Only one adjacent chest can exist
-                    }
-                }
+            // Merge item names and reset the timer by creating a new entry with updated expire time
+            HighlightInfo existing = highlightedContainers.get(pos);
+            HighlightInfo updated = new HighlightInfo(expireTime, existing.itemNames.get(0));
+            // Preserve all previously highlighted item names
+            for (int i = 1; i < existing.itemNames.size(); i++) {
+                updated.addItem(existing.itemNames.get(i));
             }
+            // Ensure the new item name is included as well
+            updated.addItem(itemName);
+            highlightedContainers.put(pos, updated);
+        } else {
+            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName));
         }
     }
 
@@ -119,6 +109,7 @@ public class ContainerHighlighter {
         BufferBuilder buffer = tessellator.getBuffer();
 
         long currentTime = System.currentTimeMillis();
+        float[] highlightColor = getHighlightColor();
 
         for (Map.Entry<BlockPos, HighlightInfo> entry : highlightedContainers.entrySet()) {
             BlockPos pos = entry.getKey();
@@ -126,7 +117,7 @@ public class ContainerHighlighter {
 
             // Calculate alpha based on remaining time
             float timeLeft = (info.expireTime - currentTime) / 1000.0f;
-            float alpha = Math.min(1.0f, timeLeft / 2.0f) * HIGHLIGHT_COLOR[3];
+            float alpha = Math.min(1.0f, timeLeft / 2.0f) * highlightColor[3];
 
             if (alpha <= 0) {
                 continue;
@@ -139,13 +130,13 @@ public class ContainerHighlighter {
 
             // Draw filled box
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-            drawFilledBox(buffer, box, HIGHLIGHT_COLOR[0], HIGHLIGHT_COLOR[1], HIGHLIGHT_COLOR[2], alpha * 0.3f);
+            drawFilledBox(buffer, box, highlightColor[0], highlightColor[1], highlightColor[2], alpha * 0.3f);
             tessellator.draw();
 
             // Draw outline
             GlStateManager.glLineWidth(2.0f);
             buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-            drawOutline(buffer, box, HIGHLIGHT_COLOR[0], HIGHLIGHT_COLOR[1], HIGHLIGHT_COLOR[2], alpha);
+            drawOutline(buffer, box, highlightColor[0], highlightColor[1], highlightColor[2], alpha);
             tessellator.draw();
         }
 
@@ -195,8 +186,11 @@ public class ContainerHighlighter {
                 tessellator.draw();
                 GlStateManager.enableTexture2D();
 
-                // Draw text
-                int color = (int)(255 * alpha) << 24 | 0x00FFFF; // Cyan text with alpha
+                // Draw text using configured highlight color
+                int color = (int)(255 * alpha) << 24 |
+                           (ModConfig.highlightColorR << 16) |
+                           (ModConfig.highlightColorG << 8) |
+                           ModConfig.highlightColorB;
                 mc.fontRenderer.drawString(itemName, -textWidth / 2, yOffset, color);
 
                 yOffset += 10;

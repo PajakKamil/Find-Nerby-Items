@@ -26,6 +26,7 @@ public class ModConfigGui extends GuiConfig {
 
         // Add all categories from the config file
         list.addAll(new ConfigElement(ModConfig.getConfig().getCategory("general")).getChildElements());
+        list.addAll(new ConfigElement(ModConfig.getConfig().getCategory("appearance")).getChildElements());
 
         return list;
     }
@@ -33,7 +34,9 @@ public class ModConfigGui extends GuiConfig {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
-        // Reload config when GUI is closed
-        ModConfig.loadConfig();
+        // Save and sync config when GUI is closed
+        // super.onGuiClosed() already saves to Configuration object
+        // Now we need to read those values into our static fields
+        ModConfig.syncFromConfig();
     }
 }

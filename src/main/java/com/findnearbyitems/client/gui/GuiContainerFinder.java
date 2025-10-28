@@ -89,21 +89,63 @@ public class GuiContainerFinder extends GuiScreen {
         // Sort by item name
         sortedItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
 
-        // Filter by search text
+        // Filter by search text with JEI-style prefixes
         if (!searchText.isEmpty()) {
             String searchLower = searchText.toLowerCase();
 
             sortedItems.removeIf(stack -> {
-                // Check if searching by Item ID (with '&' prefix)
-                if (searchLower.startsWith("&")) {
-                    String idSearch = searchLower.substring(1); // Remove '&' prefix
+                // @ prefix: Search by mod name
+                if (searchLower.startsWith("@")) {
+                    String modSearch = searchLower.substring(1);
+                    if (modSearch.isEmpty()) {
+                        return false; // Show all if only '@' is typed
+                    }
+                    String modId = stack.getItem().getRegistryName().getResourceDomain();
+                    return !modId.toLowerCase().contains(modSearch);
+                }
+                // & prefix: Search by registry ID (full)
+                else if (searchLower.startsWith("&")) {
+                    String idSearch = searchLower.substring(1);
                     if (idSearch.isEmpty()) {
                         return false; // Show all if only '&' is typed
                     }
                     String itemId = stack.getItem().getRegistryName().toString();
                     return !itemId.toLowerCase().contains(idSearch);
-                } else {
-                    // Normal search: only display name
+                }
+                // $ prefix: Search by ore dictionary
+                else if (searchLower.startsWith("$")) {
+                    String oreSearch = searchLower.substring(1);
+                    if (oreSearch.isEmpty()) {
+                        return false; // Show all if only '$' is typed
+                    }
+                    int[] oreIds = net.minecraftforge.oredict.OreDictionary.getOreIDs(stack);
+                    for (int oreId : oreIds) {
+                        String oreName = net.minecraftforge.oredict.OreDictionary.getOreName(oreId);
+                        if (oreName.toLowerCase().contains(oreSearch)) {
+                            return false; // Keep this item
+                        }
+                    }
+                    return true; // Remove if no ore dict match
+                }
+                // # prefix: Search in tooltip text
+                else if (searchLower.startsWith("#")) {
+                    String tooltipSearch = searchLower.substring(1);
+                    if (tooltipSearch.isEmpty()) {
+                        return false; // Show all if only '#' is typed
+                    }
+                    List<String> tooltip = stack.getTooltip(mc.player,
+                        mc.gameSettings.advancedItemTooltips ?
+                        net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED :
+                        net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+                    for (String line : tooltip) {
+                        if (line.toLowerCase().contains(tooltipSearch)) {
+                            return false; // Keep this item
+                        }
+                    }
+                    return true; // Remove if no tooltip match
+                }
+                // No prefix: Normal search by display name
+                else {
                     return !stack.getDisplayName().toLowerCase().contains(searchLower);
                 }
             });
@@ -120,17 +162,26 @@ public class GuiContainerFinder extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
 
-        // Draw GUI background with gradient
-        drawRect(guiLeft, guiTop, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, 0xE0101010);
+        // Draw GUI background with configurable transparency
+        int alpha = ModConfig.guiBackgroundAlpha;
+        int outerBgColor = (alpha << 24) | 0x101010;
+        int innerBgColor = (alpha << 24) | 0x2B2B2B;
 
-        // Draw border
-        drawRect(guiLeft, guiTop, guiLeft + GUI_WIDTH, guiTop + 2, 0xFF00CCCC); // Top border (cyan)
-        drawRect(guiLeft, guiTop + GUI_HEIGHT - 2, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, 0xFF00CCCC); // Bottom border
-        drawRect(guiLeft, guiTop, guiLeft + 2, guiTop + GUI_HEIGHT, 0xFF00CCCC); // Left border
-        drawRect(guiLeft + GUI_WIDTH - 2, guiTop, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, 0xFF00CCCC); // Right border
+        drawRect(guiLeft, guiTop, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, outerBgColor);
 
-        // Draw inner background
-        drawRect(guiLeft + 2, guiTop + 2, guiLeft + GUI_WIDTH - 2, guiTop + GUI_HEIGHT - 2, 0xFF2B2B2B);
+        // Draw border using highlight color and GUI background alpha
+        int borderColor = (ModConfig.guiBackgroundAlpha << 24) |
+                         (ModConfig.highlightColorR << 16) |
+                         (ModConfig.highlightColorG << 8) |
+                         ModConfig.highlightColorB;
+
+        drawRect(guiLeft, guiTop, guiLeft + GUI_WIDTH, guiTop + 2, borderColor); // Top border
+        drawRect(guiLeft, guiTop + GUI_HEIGHT - 2, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, borderColor); // Bottom border
+        drawRect(guiLeft, guiTop, guiLeft + 2, guiTop + GUI_HEIGHT, borderColor); // Left border
+        drawRect(guiLeft + GUI_WIDTH - 2, guiTop, guiLeft + GUI_WIDTH, guiTop + GUI_HEIGHT, borderColor); // Right border
+
+        // Draw inner background with same alpha
+        drawRect(guiLeft + 2, guiTop + 2, guiLeft + GUI_WIDTH - 2, guiTop + GUI_HEIGHT - 2, innerBgColor);
 
         // Draw title
         String title = "Nearby Items (Range: " + ModConfig.searchRange + " blocks)";
@@ -138,6 +189,10 @@ public class GuiContainerFinder extends GuiScreen {
 
         // Draw search field label (inside the GUI)
         fontRenderer.drawString("Search:", guiLeft + 8, guiTop + 11, 0xFFFFFF);
+        // Always-visible hint about search prefixes to help discoverability
+        String hint = "Prefixes: @mod, &id, $ore, #tooltip";
+        int hintColor = 0xAAAAAA; // subtle gray
+        fontRenderer.drawString(hint, guiLeft + 8, guiTop + 26, hintColor);
 
         // Draw items grid
         int startY = guiTop + 35;
@@ -149,15 +204,19 @@ public class GuiContainerFinder extends GuiScreen {
             String noItemsMsg = "No items found";
 
             if (!searchText.isEmpty()) {
-                fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 10, 0xFFFFFF);
-                String searchHint = "Try different search terms";
-                fontRenderer.drawString(searchHint, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(searchHint)) / 2, centerY + 5, 0xAAAAAA);
+                fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 20, 0xFFFFFF);
+                String searchHint1 = "Try: @mod, &id, $ore, #tooltip";
+                String searchHint2 = "or different search terms";
+                fontRenderer.drawString(searchHint1, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(searchHint1)) / 2, centerY, 0xAAAAAA);
+                fontRenderer.drawString(searchHint2, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(searchHint2)) / 2, centerY + 12, 0xAAAAAA);
             } else {
                 String tipMsg1 = "No containers with items nearby";
                 String tipMsg2 = "Try opening chests in multiplayer";
-                fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 10, 0xFFFFFF);
+                String tipMsg3 = "Search prefixes: @mod, &id, $ore, #tooltip";
+                fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 15, 0xFFFFFF);
                 fontRenderer.drawString(tipMsg1, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(tipMsg1)) / 2, centerY + 5, 0xAAAAAA);
                 fontRenderer.drawString(tipMsg2, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(tipMsg2)) / 2, centerY + 20, 0xAAAAAA);
+                fontRenderer.drawString(tipMsg3, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(tipMsg3)) / 2, centerY + 35, 0x888888);
             }
         } else if (!sortedItems.isEmpty()) {
             RenderHelper.enableGUIStandardItemLighting();
@@ -184,8 +243,11 @@ public class GuiContainerFinder extends GuiScreen {
                     drawRect(x, y, x + 16, y + 16, 0x40FFFFFF); // White overlay
                 }
 
-                // Draw item
+                // Draw item with effects (enchantment glint)
                 this.itemRender.renderItemAndEffectIntoGUI(stack, x, y);
+
+                // Draw durability bar (if item has durability)
+                this.itemRender.renderItemOverlayIntoGUI(this.fontRenderer, stack, x, y, "");
 
                 // Draw count (total sum of items)
                 List<ItemLocationData> locations = itemMap.get(stack);
@@ -196,12 +258,7 @@ public class GuiContainerFinder extends GuiScreen {
                     }
                 }
 
-                String countStr = String.valueOf(totalCount);
-                if (totalCount >= 1000) {
-                    countStr = (totalCount / 1000) + "k";
-                } else if (totalCount >= 10000) {
-                    countStr = (totalCount / 1000) + "." + ((totalCount % 1000) / 100) + "k";
-                }
+                String countStr = formatNumber(totalCount);
 
                 GlStateManager.disableDepth();
                 GlStateManager.disableBlend();
@@ -235,8 +292,8 @@ public class GuiContainerFinder extends GuiScreen {
                 int y = startY + row * (ITEM_SIZE + ITEM_SPACING);
 
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
-                    List<String> tooltip = new ArrayList<>();
-                    tooltip.add(stack.getDisplayName());
+                    // Get full vanilla tooltip (includes name, enchantments, lore, durability, etc.)
+                    List<String> tooltip = stack.getTooltip(mc.player, mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
 
                     List<ItemLocationData> locations = itemMap.get(stack);
                     int totalCount = 0;
@@ -252,6 +309,8 @@ public class GuiContainerFinder extends GuiScreen {
                             containerTotals.put(pos, containerTotals.getOrDefault(pos, 0) + location.getCount());
                         }
 
+                        // Add our custom location info after the vanilla tooltip
+                        tooltip.add("");
                         tooltip.add("Total: " + totalCount + " item(s)");
                         tooltip.add("Found in " + containerTotals.size() + " container(s):");
                         tooltip.add("");
@@ -319,12 +378,10 @@ public class GuiContainerFinder extends GuiScreen {
         List<ItemLocationData> locations = itemMap.get(clickedStack);
 
         if (locations != null && !locations.isEmpty()) {
-            // Normalize double chest positions before highlighting
+            // Collect exact container positions (no normalization) to highlight only those that actually contain the item
             Set<BlockPos> uniquePositions = new HashSet<>();
             for (ItemLocationData location : locations) {
-                BlockPos pos = location.getPos();
-                BlockPos normalized = normalizeDoubleChestPosition(pos);
-                uniquePositions.add(normalized);
+                uniquePositions.add(location.getPos());
             }
 
             for (BlockPos pos : uniquePositions) {
@@ -450,5 +507,36 @@ public class GuiContainerFinder extends GuiScreen {
     public void updateScreen() {
         super.updateScreen();
         searchField.updateCursorCounter();
+    }
+
+    /**
+     * Formats numbers with K (thousand), M (million), and B (billion) suffixes
+     */
+    private String formatNumber(int count) {
+        if (count >= 1_000_000_000) {
+            // Billion
+            double billions = count / 1_000_000_000.0;
+            if (billions >= 10) {
+                return String.format("%.0fB", billions);
+            } else {
+                return String.format("%.1fB", billions);
+            }
+        } else if (count >= 1_000_000) {
+            // Million
+            double millions = count / 1_000_000.0;
+            if (millions >= 10) {
+                return String.format("%.0fM", millions);
+            } else {
+                return String.format("%.1fM", millions);
+            }
+        } else if (count >= 10_000) {
+            // Thousands (10k+): no decimal
+            return String.format("%.0fk", count / 1_000.0);
+        } else if (count >= 1_000) {
+            // Thousands (1k-10k): one decimal
+            return String.format("%.1fk", count / 1_000.0);
+        } else {
+            return String.valueOf(count);
+        }
     }
 }
