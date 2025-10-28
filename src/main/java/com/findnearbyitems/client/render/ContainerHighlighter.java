@@ -21,26 +21,35 @@ import java.util.*;
 @Mod.EventBusSubscriber(Side.CLIENT)
 public class ContainerHighlighter {
     private static class HighlightInfo {
-        final long expireTime;
+        long expireTime;
         final List<String> itemNames;
         final Map<String, Set<Integer>> itemSlots; // Map of item name -> set of slot numbers
+        final Map<String, Integer> itemCounts; // Map of item name -> total count
+        boolean frozen; // Whether the timer is frozen (container is open)
+        long frozenTimeLeft; // Time remaining when frozen (in milliseconds)
 
-        HighlightInfo(long expireTime, String itemName, Set<Integer> slots) {
+        HighlightInfo(long expireTime, String itemName, Set<Integer> slots, int itemCount) {
             this.expireTime = expireTime;
             this.itemNames = new ArrayList<>();
             this.itemNames.add(itemName);
             this.itemSlots = new HashMap<>();
             this.itemSlots.put(itemName, new HashSet<>(slots));
+            this.itemCounts = new HashMap<>();
+            this.itemCounts.put(itemName, itemCount);
+            this.frozen = false;
+            this.frozenTimeLeft = 0;
         }
 
-        void addItem(String itemName, Set<Integer> slots) {
+        void addItem(String itemName, Set<Integer> slots, int itemCount) {
             if (!itemNames.contains(itemName)) {
                 itemNames.add(itemName);
             }
             if (itemSlots.containsKey(itemName)) {
                 itemSlots.get(itemName).addAll(slots);
+                itemCounts.put(itemName, itemCounts.getOrDefault(itemName, 0) + itemCount);
             } else {
                 itemSlots.put(itemName, new HashSet<>(slots));
+                itemCounts.put(itemName, itemCount);
             }
         }
     }
@@ -60,28 +69,65 @@ public class ContainerHighlighter {
     }
 
     public static void highlightContainer(BlockPos pos, String itemName) {
-        highlightContainer(pos, itemName, new HashSet<>());
+        highlightContainer(pos, itemName, new HashSet<>(), 0);
     }
 
     public static void highlightContainer(BlockPos pos, String itemName, Set<Integer> slots) {
+        highlightContainer(pos, itemName, slots, 0);
+    }
+
+    public static void highlightContainer(BlockPos pos, String itemName, Set<Integer> slots, int itemCount) {
         long expireTime = System.currentTimeMillis() + (ModConfig.highlightDuration * 1000L);
 
         // Highlight only the exact position provided (do not auto-extend to adjacent chests)
         if (highlightedContainers.containsKey(pos)) {
             // Merge item names and reset the timer by creating a new entry with updated expire time
             HighlightInfo existing = highlightedContainers.get(pos);
-            HighlightInfo updated = new HighlightInfo(expireTime, existing.itemNames.get(0),
-                existing.itemSlots.getOrDefault(existing.itemNames.get(0), new HashSet<>()));
+            String firstName = existing.itemNames.get(0);
+            HighlightInfo updated = new HighlightInfo(expireTime, firstName,
+                existing.itemSlots.getOrDefault(firstName, new HashSet<>()),
+                existing.itemCounts.getOrDefault(firstName, 0));
             // Preserve all previously highlighted item names
             for (int i = 1; i < existing.itemNames.size(); i++) {
                 String name = existing.itemNames.get(i);
-                updated.addItem(name, existing.itemSlots.getOrDefault(name, new HashSet<>()));
+                updated.addItem(name, existing.itemSlots.getOrDefault(name, new HashSet<>()),
+                    existing.itemCounts.getOrDefault(name, 0));
             }
             // Ensure the new item name is included as well
-            updated.addItem(itemName, slots);
+            updated.addItem(itemName, slots, itemCount);
             highlightedContainers.put(pos, updated);
         } else {
-            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName, slots));
+            highlightedContainers.put(pos, new HighlightInfo(expireTime, itemName, slots, itemCount));
+        }
+    }
+
+    /**
+     * Freezes the highlight timer for a container (when GUI is opened)
+     */
+    public static void freezeTimer(BlockPos pos) {
+        HighlightInfo info = highlightedContainers.get(pos);
+        if (info != null && !info.frozen) {
+            long currentTime = System.currentTimeMillis();
+            info.frozenTimeLeft = info.expireTime - currentTime;
+            info.frozen = true;
+        }
+    }
+
+    /**
+     * Unfreezes the highlight timer and extends it (when GUI is closed)
+     * If less than 3s left, extends by 3s. Otherwise extends by 1s.
+     */
+    public static void unfreezeTimer(BlockPos pos) {
+        HighlightInfo info = highlightedContainers.get(pos);
+        if (info != null && info.frozen) {
+            long extension;
+            if (info.frozenTimeLeft < 3000) {
+                extension = 3000; // 3 seconds
+            } else {
+                extension = info.frozenTimeLeft + 1000; // Add 1 second to remaining time
+            }
+            info.expireTime = System.currentTimeMillis() + extension;
+            info.frozen = false;
         }
     }
 
@@ -108,7 +154,9 @@ public class ContainerHighlighter {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             long currentTime = System.currentTimeMillis();
-            highlightedContainers.entrySet().removeIf(entry -> entry.getValue().expireTime < currentTime);
+            // Only remove highlights that are expired AND not frozen
+            highlightedContainers.entrySet().removeIf(entry ->
+                !entry.getValue().frozen && entry.getValue().expireTime < currentTime);
         }
     }
 
@@ -207,7 +255,10 @@ public class ContainerHighlighter {
 
             int yOffset = 0;
             for (String itemName : info.itemNames) {
-                int textWidth = mc.fontRenderer.getStringWidth(itemName);
+                // Get the count for this item and create display string
+                int count = info.itemCounts.getOrDefault(itemName, 0);
+                String displayText = count > 0 ? itemName + " x" + count : itemName;
+                int textWidth = mc.fontRenderer.getStringWidth(displayText);
 
                 // Draw background
                 GlStateManager.disableTexture2D();
@@ -224,7 +275,7 @@ public class ContainerHighlighter {
                            (ModConfig.highlightColorR << 16) |
                            (ModConfig.highlightColorG << 8) |
                            ModConfig.highlightColorB;
-                mc.fontRenderer.drawString(itemName, -textWidth / 2, yOffset, color);
+                mc.fontRenderer.drawString(displayText, -textWidth / 2, yOffset, color);
 
                 yOffset += 10;
             }

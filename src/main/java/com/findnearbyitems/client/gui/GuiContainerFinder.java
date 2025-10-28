@@ -31,9 +31,38 @@ public class GuiContainerFinder extends GuiScreen {
     private int guiLeft;
     private int guiTop;
 
-    private Map<ItemStack, List<ItemLocationData>> itemMap;
-    private List<ItemStack> sortedItems;
+    private Map<ItemStack, List<ItemLocationData>> rawItemMap; // Raw data from server
+    private Map<DisplayItem, List<ItemLocationData>> itemMap; // Separated by location type
+    private List<DisplayItem> sortedItems;
     private boolean waitingForScan = false;
+
+    /**
+     * Wrapper class to separate items by location type (World vs Ender Chest)
+     */
+    private static class DisplayItem {
+        final ItemStack stack;
+        final boolean isEnderChest;
+
+        DisplayItem(ItemStack stack, boolean isEnderChest) {
+            this.stack = stack;
+            this.isEnderChest = isEnderChest;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DisplayItem)) return false;
+            DisplayItem that = (DisplayItem) o;
+            return isEnderChest == that.isEnderChest &&
+                   ItemStack.areItemStacksEqual(stack, that.stack) &&
+                   ItemStack.areItemStackTagsEqual(stack, that.stack);
+        }
+
+        @Override
+        public int hashCode() {
+            return stack.getItem().hashCode() * 31 + (isEnderChest ? 1 : 0);
+        }
+    }
 
     private int scrollOffset = 0;
     private int maxScroll = 0;
@@ -67,14 +96,45 @@ public class GuiContainerFinder extends GuiScreen {
         waitingForScan = true;
 
         // Don't clear sortedItems to prevent flickering
-        if (itemMap == null) {
+        if (rawItemMap == null) {
+            rawItemMap = new HashMap<>();
             itemMap = new HashMap<>();
             sortedItems = new ArrayList<>();
         }
     }
 
     public void receiveScanResults(Map<ItemStack, List<ItemLocationData>> results) {
-        itemMap = results;
+        rawItemMap = results;
+
+        // Separate items by location type (World vs Ender Chest)
+        itemMap = new HashMap<>();
+        for (Map.Entry<ItemStack, List<ItemLocationData>> entry : results.entrySet()) {
+            ItemStack stack = entry.getKey();
+            List<ItemLocationData> locations = entry.getValue();
+
+            // Separate into world and ender chest locations
+            List<ItemLocationData> worldLocations = new ArrayList<>();
+            List<ItemLocationData> enderLocations = new ArrayList<>();
+
+            for (ItemLocationData loc : locations) {
+                if (loc.isEnderChest()) {
+                    enderLocations.add(loc);
+                } else {
+                    worldLocations.add(loc);
+                }
+            }
+
+            // Create separate display items if both exist
+            if (!worldLocations.isEmpty()) {
+                DisplayItem worldItem = new DisplayItem(stack.copy(), false);
+                itemMap.put(worldItem, worldLocations);
+            }
+            if (!enderLocations.isEmpty()) {
+                DisplayItem enderItem = new DisplayItem(stack.copy(), true);
+                itemMap.put(enderItem, enderLocations);
+            }
+        }
+
         waitingForScan = false;
 
         // Apply filtering
@@ -89,14 +149,20 @@ public class GuiContainerFinder extends GuiScreen {
 
         sortedItems = new ArrayList<>(itemMap.keySet());
 
-        // Sort by item name
-        sortedItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
+        // Sort by item name, then by location type (world first, then ender)
+        sortedItems.sort((a, b) -> {
+            int nameCompare = a.stack.getDisplayName().compareTo(b.stack.getDisplayName());
+            if (nameCompare != 0) return nameCompare;
+            // World items before Ender Chest items
+            return Boolean.compare(a.isEnderChest, b.isEnderChest);
+        });
 
         // Filter by search text with JEI-style prefixes
         if (!searchText.isEmpty()) {
             String searchLower = searchText.toLowerCase();
 
-            sortedItems.removeIf(stack -> {
+            sortedItems.removeIf(displayItem -> {
+                ItemStack stack = displayItem.stack;
                 // @ prefix: Search by mod name
                 if (searchLower.startsWith("@")) {
                     String modSearch = searchLower.substring(1);
@@ -230,27 +296,16 @@ public class GuiContainerFinder extends GuiScreen {
             int endIndex = Math.min(sortedItems.size(), startIndex + (visibleRows * ITEMS_PER_ROW));
 
             for (int i = startIndex; i < endIndex; i++) {
-                ItemStack stack = sortedItems.get(i);
+                DisplayItem displayItem = sortedItems.get(i);
+                ItemStack stack = displayItem.stack;
                 int row = (i - startIndex) / ITEMS_PER_ROW;
                 int col = (i - startIndex) % ITEMS_PER_ROW;
 
                 int x = startX + col * (ITEM_SIZE + ITEM_SPACING);
                 int y = startY + row * (ITEM_SIZE + ITEM_SPACING);
 
-                // Determine if this item exists in Ender Chest to apply a special visual indicator
-                List<ItemLocationData> locations = itemMap.get(stack);
-                boolean hasEnder = false;
-                if (locations != null) {
-                    for (ItemLocationData loc : locations) {
-                        if (loc.isEnderChest()) {
-                            hasEnder = true;
-                            break;
-                        }
-                    }
-                }
-
-                // Draw item slot background with better styling; use Ender-themed border if present in Ender Chest
-                int outerColor = hasEnder ? ENDER_BORDER_COLOR : 0xFF555555;
+                // Use purple border for Ender Chest items
+                int outerColor = displayItem.isEnderChest ? ENDER_BORDER_COLOR : 0xFF555555;
                 drawRect(x - 1, y - 1, x + 17, y + 17, outerColor); // Outer border
                 drawRect(x, y, x + 16, y + 16, 0xFF1E1E1E); // Inner background
 
@@ -265,7 +320,8 @@ public class GuiContainerFinder extends GuiScreen {
                 // Draw durability bar (if item has durability)
                 this.itemRender.renderItemOverlayIntoGUI(this.fontRenderer, stack, x, y, "");
 
-                // Draw count (total sum of items)
+                // Draw count (total sum of items for this location type)
+                List<ItemLocationData> locations = itemMap.get(displayItem);
                 int totalCount = 0;
                 if (locations != null) {
                     for (ItemLocationData location : locations) {
@@ -299,7 +355,8 @@ public class GuiContainerFinder extends GuiScreen {
             int endIndex = Math.min(sortedItems.size(), startIndex + (visibleRows * ITEMS_PER_ROW));
 
             for (int i = startIndex; i < endIndex; i++) {
-                ItemStack stack = sortedItems.get(i);
+                DisplayItem displayItem = sortedItems.get(i);
+                ItemStack stack = displayItem.stack;
                 int row = (i - startIndex) / ITEMS_PER_ROW;
                 int col = (i - startIndex) % ITEMS_PER_ROW;
 
@@ -310,7 +367,7 @@ public class GuiContainerFinder extends GuiScreen {
                     // Get full vanilla tooltip (includes name, enchantments, lore, durability, etc.)
                     List<String> tooltip = stack.getTooltip(mc.player, mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
 
-                    List<ItemLocationData> locations = itemMap.get(stack);
+                    List<ItemLocationData> locations = itemMap.get(displayItem);
                     int totalCount = 0;
                     if (locations != null) {
                         for (ItemLocationData location : locations) {
@@ -421,7 +478,7 @@ public class GuiContainerFinder extends GuiScreen {
             int endIndex = Math.min(sortedItems.size(), startIndex + (visibleRows * ITEMS_PER_ROW));
 
             for (int i = startIndex; i < endIndex; i++) {
-                ItemStack stack = sortedItems.get(i);
+                DisplayItem displayItem = sortedItems.get(i);
                 int row = (i - startIndex) / ITEMS_PER_ROW;
                 int col = (i - startIndex) % ITEMS_PER_ROW;
 
@@ -429,15 +486,16 @@ public class GuiContainerFinder extends GuiScreen {
                 int y = startY + row * (ITEM_SIZE + ITEM_SPACING);
 
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
-                    handleItemClick(stack);
+                    handleItemClick(displayItem);
                     break;
                 }
             }
         }
     }
 
-    private void handleItemClick(ItemStack clickedStack) {
-        List<ItemLocationData> locations = itemMap.get(clickedStack);
+    private void handleItemClick(DisplayItem clickedItem) {
+        List<ItemLocationData> locations = itemMap.get(clickedItem);
+        ItemStack clickedStack = clickedItem.stack;
 
         if (locations != null && !locations.isEmpty()) {
             // Separate world containers from Ender Chest
@@ -499,9 +557,7 @@ public class GuiContainerFinder extends GuiScreen {
                         }
                     }
 
-                    ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), allSlotsToHighlight);
-
-                    // Collect details
+                    // Collect details and calculate total count first
                     List<String> allDetails = new ArrayList<>();
                     int totalInContainer = 0;
 
@@ -522,6 +578,9 @@ public class GuiContainerFinder extends GuiScreen {
                             totalInContainer += location.getCount();
                         }
                     }
+
+                    // Highlight with item count
+                    ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), allSlotsToHighlight, totalInContainer);
 
                     message.append("  [").append(pos.getX()).append(", ")
                            .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
