@@ -8,7 +8,7 @@ This is a **Minecraft Forge 1.12.2** mod development environment using ForgeGrad
 
 **Package**: `com.findnearbyitems`
 **Mod ID**: `findnearbyitems`
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Forge Version**: 1.12.2-14.23.5.2860
 
 ## Build System
@@ -67,7 +67,12 @@ src/main/
 │       └── ContainerScanner.java         - Scans nearby containers
 └── resources/
     ├── assets/findnearbyitems/lang/
-    │   └── en_us.lang                    - Localization
+    │   ├── en_us.lang                    - English localization
+    │   ├── ru_ru.lang                    - Russian localization
+    │   ├── zh_cn.lang                    - Chinese (Simplified) localization
+    │   ├── pt_br.lang                    - Portuguese (Brazilian) localization
+    │   ├── pl_pl.lang                    - Polish localization
+    │   └── de_de.lang                    - German localization
     ├── mcmod.info                        - Mod metadata
     └── pack.mcmeta                       - Resource pack metadata
 ```
@@ -127,14 +132,73 @@ This mod uses Forge's **SimpleNetworkWrapper** for client-server communication:
 
 The project uses "srg names" internally - deobfuscated Minecraft code using snapshot mappings. This allows reading and referencing Minecraft's internal classes and methods.
 
+## Localization
+
+The mod is fully localized and supports multiple languages. All user-facing text uses Minecraft's I18n localization system.
+
+### Supported Languages
+
+- **English (en_us.lang)**: Default language
+- **Russian (ru_ru.lang)**: Full Russian translation
+- **Chinese Simplified (zh_cn.lang)**: Full Chinese translation
+- **Portuguese Brazilian (pt_br.lang)**: Full Portuguese (Brazilian) translation
+- **Polish (pl_pl.lang)**: Full Polish translation
+- **German (de_de.lang)**: Full German translation
+
+### Localization Coverage
+
+All visible text is localized, including:
+- **Key Bindings**: Keybinding names and categories
+- **GUI Text**: Window titles, button labels, search hints
+- **Messages**: Empty state messages, no-items-found text
+- **Tooltips**: Item tooltips showing locations and counts
+- **Chat Messages**: Click feedback messages with item locations
+- **Configuration**: All config option names and descriptions
+
+### Localization Keys Structure
+
+```
+key.findnearbyitems.*                 - Keybinding definitions
+key.categories.findnearbyitems        - Keybinding category
+gui.findnearbyitems.*                 - GUI text and messages
+gui.findnearbyitems.search.*          - Search-related text
+gui.findnearbyitems.tooltip.*         - Tooltip text
+gui.findnearbyitems.chat.*            - Chat message text
+config.findnearbyitems.*              - Configuration GUI text
+```
+
+### Adding New Languages
+
+To add a new language:
+
+1. Create a new file: `src/main/resources/assets/findnearbyitems/lang/[locale].lang`
+   - Use Minecraft locale codes (e.g., `de_de.lang` for German, `fr_fr.lang` for French)
+
+2. Copy all keys from `en_us.lang` and translate the values (right side of `=`)
+
+3. Preserve formatting placeholders:
+   - `%d` - Integer values (e.g., counts, ranges)
+   - `%s` - String values (e.g., item names)
+   - Example: `gui.findnearbyitems.title=Nearby Items (Range: %d blocks)`
+
+4. No code changes required - Minecraft automatically loads language files based on player settings
+
+### Implementation Details
+
+- Java code uses `I18n.format(key, args...)` for all user-facing strings
+- Configuration system uses localization keys for config GUI labels and tooltips
+- Formatting is preserved during translation (color codes, item rarity colors in tooltips)
+- Search prefixes (@mod, &id, $ore, #tooltip) are documented but not localized for consistency
+
 ## Mod Features
 
 1. **Container Scanning**: Scans all IInventory tile entities within configurable range
 2. **GUI Display**: Shows all unique items found with total counts
-3. **Item Search**: Filter items by name
-4. **Container Highlighting**: Click items to highlight their containers in-world (cyan glow)
+3. **Item Search**: Filter items by name with JEI-style prefixes (@mod, &id, $ore, #tooltip)
+4. **Container Highlighting**: Click items to highlight their containers in-world (customizable color)
 5. **Configurable Range**: Adjust search range via in-game config GUI or config file
 6. **Keybinding**: Press H to open the GUI (configurable in Controls)
+7. **Multilingual Support**: Fully localized in 6 languages (English, Russian, Chinese, Portuguese, Polish, German)
 
 ## Configuration
 
@@ -180,3 +244,4 @@ See `DEBUGGING.md` for detailed debugging guide and common issues.
 - Forge Forums: http://www.minecraftforge.net/forum/
 - Forge Discord: discord.gg/UvedJ9m
 - ForgeGradle Help: #ForgeGradle on EsperNet IRC
+- memorize

@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import org.lwjgl.input.Mouse;
@@ -84,7 +85,7 @@ public class GuiContainerFinder extends GuiScreen {
         searchField.setFocused(true);
 
         // Close button (X in top-right corner)
-        closeButton = new GuiButton(0, guiLeft + GUI_WIDTH - 20, guiTop + 6, 14, 14, "X");
+        closeButton = new GuiButton(0, guiLeft + GUI_WIDTH - 20, guiTop + 6, 14, 14, I18n.format("gui.findnearbyitems.button.close"));
         this.buttonList.add(closeButton);
 
         refreshItems();
@@ -149,9 +150,11 @@ public class GuiContainerFinder extends GuiScreen {
 
         sortedItems = new ArrayList<>(itemMap.keySet());
 
-        // Sort by item name, then by location type (world first, then ender)
+        // Sort by item name (strip color codes for proper sorting), then by location type (world first, then ender)
         sortedItems.sort((a, b) -> {
-            int nameCompare = a.stack.getDisplayName().compareTo(b.stack.getDisplayName());
+            String nameA = stripColorCodes(a.stack.getDisplayName());
+            String nameB = stripColorCodes(b.stack.getDisplayName());
+            int nameCompare = nameA.compareTo(nameB);
             if (nameCompare != 0) return nameCompare;
             // World items before Ender Chest items
             return Boolean.compare(a.isEnderChest, b.isEnderChest);
@@ -207,7 +210,9 @@ public class GuiContainerFinder extends GuiScreen {
                         net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED :
                         net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
                     for (String line : tooltip) {
-                        if (line.toLowerCase().contains(tooltipSearch)) {
+                        // Strip color codes before searching tooltip lines
+                        String cleanLine = stripColorCodes(line).toLowerCase();
+                        if (cleanLine.contains(tooltipSearch)) {
                             return false; // Keep this item
                         }
                     }
@@ -215,7 +220,9 @@ public class GuiContainerFinder extends GuiScreen {
                 }
                 // No prefix: Normal search by display name
                 else {
-                    return !stack.getDisplayName().toLowerCase().contains(searchLower);
+                    // Strip color formatting codes before searching
+                    String displayName = stripColorCodes(stack.getDisplayName()).toLowerCase();
+                    return !displayName.contains(searchLower);
                 }
             });
         }
@@ -253,13 +260,13 @@ public class GuiContainerFinder extends GuiScreen {
         drawRect(guiLeft + 2, guiTop + 2, guiLeft + GUI_WIDTH - 2, guiTop + GUI_HEIGHT - 2, innerBgColor);
 
         // Draw title
-        String title = "Nearby Items (Range: " + ModConfig.searchRange + " blocks)";
+        String title = I18n.format("gui.findnearbyitems.title", ModConfig.searchRange);
         fontRenderer.drawString(title, guiLeft + 8, guiTop - 12, 0xFFFFFF);
 
         // Draw search field label (inside the GUI)
-        fontRenderer.drawString("Search:", guiLeft + 8, guiTop + 11, 0xFFFFFF);
+        fontRenderer.drawString(I18n.format("gui.findnearbyitems.search"), guiLeft + 8, guiTop + 11, 0xFFFFFF);
         // Always-visible hint about search prefixes to help discoverability
-        String hint = "Prefixes: @mod, &id, $ore, #tooltip";
+        String hint = I18n.format("gui.findnearbyitems.search.hint");
         int hintColor = 0xAAAAAA; // subtle gray
         fontRenderer.drawString(hint, guiLeft + 8, guiTop + 26, hintColor);
 
@@ -270,18 +277,18 @@ public class GuiContainerFinder extends GuiScreen {
         if (sortedItems.isEmpty() && !waitingForScan) {
             // Show message when no items found (but not while waiting for scan)
             int centerY = guiTop + GUI_HEIGHT / 2;
-            String noItemsMsg = "No items found";
+            String noItemsMsg = I18n.format("gui.findnearbyitems.noitems");
 
             if (!searchText.isEmpty()) {
                 fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 20, 0xFFFFFF);
-                String searchHint1 = "Try: @mod, &id, $ore, #tooltip";
-                String searchHint2 = "or different search terms";
+                String searchHint1 = I18n.format("gui.findnearbyitems.search.try");
+                String searchHint2 = I18n.format("gui.findnearbyitems.search.different");
                 fontRenderer.drawString(searchHint1, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(searchHint1)) / 2, centerY, 0xAAAAAA);
                 fontRenderer.drawString(searchHint2, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(searchHint2)) / 2, centerY + 12, 0xAAAAAA);
             } else {
-                String tipMsg1 = "No containers with items nearby";
-                String tipMsg2 = "Try opening chests in multiplayer";
-                String tipMsg3 = "Search prefixes: @mod, &id, $ore, #tooltip";
+                String tipMsg1 = I18n.format("gui.findnearbyitems.nocontainers");
+                String tipMsg2 = I18n.format("gui.findnearbyitems.multiplayer.tip");
+                String tipMsg3 = I18n.format("gui.findnearbyitems.search.prefixes");
                 fontRenderer.drawString(noItemsMsg, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(noItemsMsg)) / 2, centerY - 15, 0xFFFFFF);
                 fontRenderer.drawString(tipMsg1, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(tipMsg1)) / 2, centerY + 5, 0xAAAAAA);
                 fontRenderer.drawString(tipMsg2, guiLeft + (GUI_WIDTH - fontRenderer.getStringWidth(tipMsg2)) / 2, centerY + 20, 0xAAAAAA);
@@ -345,7 +352,7 @@ public class GuiContainerFinder extends GuiScreen {
 
         // Draw scroll indicator
         if (maxScroll > 0) {
-            String scrollInfo = "Scroll: " + (scrollOffset + 1) + "/" + (maxScroll + 1);
+            String scrollInfo = I18n.format("gui.findnearbyitems.scroll", (scrollOffset + 1), (maxScroll + 1));
             int scrollWidth = fontRenderer.getStringWidth(scrollInfo);
             fontRenderer.drawString(scrollInfo, guiLeft + GUI_WIDTH - scrollWidth - 8, guiTop + GUI_HEIGHT - 12, 0xAAAAAA);
         }
@@ -402,17 +409,17 @@ public class GuiContainerFinder extends GuiScreen {
 
                         // Add our custom location info after the vanilla tooltip
                         tooltip.add("");
-                        tooltip.add("Total: " + totalCount + " item(s)");
+                        tooltip.add(I18n.format("gui.findnearbyitems.tooltip.total", formatNumberWithSeparator(totalCount)));
 
                         // Show direct containers first
                         if (!directContainerTotals.isEmpty()) {
-                            tooltip.add("Found in " + directContainerTotals.size() + " container(s):");
+                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.foundin", directContainerTotals.size()));
 
                             // Show up to 3 direct container locations
                             int count = 0;
                             for (Map.Entry<BlockPos, Integer> entry : directContainerTotals.entrySet()) {
                                 if (count >= 3) {
-                                    tooltip.add("  ... and " + (directContainerTotals.size() - 3) + " more");
+                                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (directContainerTotals.size() - 3)));
                                     break;
                                 }
                                 BlockPos pos = entry.getKey();
@@ -425,11 +432,11 @@ public class GuiContainerFinder extends GuiScreen {
                         // Show nested locations
                         if (!nestedLocations.isEmpty()) {
                             tooltip.add("");
-                            tooltip.add("Nested in containers:");
+                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.nested"));
                             int shown = 0;
                             for (String nestedLoc : nestedLocations) {
                                 if (shown >= 5) {
-                                    tooltip.add("  ... and " + (nestedLocations.size() - 5) + " more");
+                                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (nestedLocations.size() - 5)));
                                     break;
                                 }
                                 tooltip.add(nestedLoc);
@@ -440,16 +447,16 @@ public class GuiContainerFinder extends GuiScreen {
                         // Show Ender Chest info if present and not already shown in nested
                         if (enderCount > 0 && nestedLocations.stream().noneMatch(s -> s.contains("Ender Chest"))) {
                             tooltip.add("");
-                            tooltip.add("Ender Chest: " + enderCount + " item(s)");
+                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.enderchest", enderCount));
                         }
 
                         // Add click hint
                         if (!directContainerTotals.isEmpty() || nestedCount > 0) {
                             tooltip.add("");
-                            tooltip.add("Click to highlight containers");
+                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.clickhint"));
                         } else if (enderCount > 0) {
                             tooltip.add("");
-                            tooltip.add("Ender Chest items cannot be highlighted");
+                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.enderchest.nohighlight"));
                         }
                     }
 
@@ -513,7 +520,7 @@ public class GuiContainerFinder extends GuiScreen {
                         enderNestedPaths.add(location.getNestedPath() + " x" + location.getCount());
                     } else {
                         if (location.getSlot() >= 0) {
-                            enderDirectSlots.add("Slot " + location.getSlot() + " x" + location.getCount());
+                            enderDirectSlots.add(I18n.format("gui.findnearbyitems.slot", location.getSlot()) + " x" + location.getCount());
                         } else {
                             enderDirectSlots.add("x" + location.getCount());
                         }
@@ -537,13 +544,15 @@ public class GuiContainerFinder extends GuiScreen {
                 }
             }
 
-            StringBuilder message = new StringBuilder("Found " + clickedStack.getDisplayName() + ":\n");
+            // Use colored name for chat message too
+            String coloredName = getColoredItemName(clickedStack);
+            StringBuilder message = new StringBuilder(I18n.format("gui.findnearbyitems.chat.found", coloredName) + "\n");
             boolean hasWorldContainers = !worldContainerSlots.isEmpty();
             boolean hasEnderChest = !enderDirectSlots.isEmpty() || !enderNestedPaths.isEmpty();
 
             // Handle world containers
             if (hasWorldContainers) {
-                message.append("\nWorld Containers:\n");
+                message.append("\n").append(I18n.format("gui.findnearbyitems.chat.worldcontainers")).append("\n");
                 int containerCount = 0;
 
                 for (BlockPos pos : worldContainerSlots.keySet()) {
@@ -566,7 +575,7 @@ public class GuiContainerFinder extends GuiScreen {
                     for (ItemLocationData location : locations) {
                         if (location.getPos().equals(pos) && !location.isEnderChest() && !location.isNested()) {
                             if (location.getSlot() >= 0) {
-                                allDetails.add("Slot " + location.getSlot() + " x" + location.getCount());
+                                allDetails.add(I18n.format("gui.findnearbyitems.slot", location.getSlot()) + " x" + location.getCount());
                             } else {
                                 allDetails.add("x" + location.getCount());
                             }
@@ -581,8 +590,8 @@ public class GuiContainerFinder extends GuiScreen {
                         }
                     }
 
-                    // Highlight with item count
-                    ContainerHighlighter.highlightContainer(pos, clickedStack.getDisplayName(), allSlotsToHighlight, totalInContainer);
+                    // Highlight with item count (use colored name from above)
+                    ContainerHighlighter.highlightContainer(pos, coloredName, allSlotsToHighlight, totalInContainer);
 
                     message.append("  [").append(pos.getX()).append(", ")
                            .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
@@ -590,8 +599,7 @@ public class GuiContainerFinder extends GuiScreen {
                     if (allDetails.size() <= 3) {
                         message.append(String.join(", ", allDetails));
                     } else {
-                        message.append(totalInContainer).append(" total in ")
-                               .append(allDetails.size()).append(" location(s)");
+                        message.append(I18n.format("gui.findnearbyitems.chat.totalin", totalInContainer, allDetails.size()));
                     }
                     message.append("\n");
 
@@ -599,7 +607,7 @@ public class GuiContainerFinder extends GuiScreen {
                     if (containerCount >= 5) {
                         int remaining = worldContainerSlots.size() - 5;
                         if (remaining > 0) {
-                            message.append("  ... and ").append(remaining).append(" more\n");
+                            message.append(I18n.format("gui.findnearbyitems.chat.andmore", remaining)).append("\n");
                         }
                         break;
                     }
@@ -611,7 +619,7 @@ public class GuiContainerFinder extends GuiScreen {
                 if (hasWorldContainers) {
                     message.append("\n");
                 }
-                message.append("Ender Chest:\n");
+                message.append(I18n.format("gui.findnearbyitems.chat.enderchest")).append("\n");
 
                 // Show direct items
                 for (String slot : enderDirectSlots) {
@@ -625,7 +633,7 @@ public class GuiContainerFinder extends GuiScreen {
             }
 
             if (!hasWorldContainers && !hasEnderChest) {
-                message.append("No locations found!");
+                message.append(I18n.format("gui.findnearbyitems.chat.nolocations"));
             }
 
             mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(message.toString().trim()));
@@ -662,7 +670,7 @@ public class GuiContainerFinder extends GuiScreen {
 
         if (endIndex > startIndex) {
             try {
-                return Integer.parseInt(nestedPath.substring(startIndex, endIndex));
+                return (Integer) Integer.parseInt(nestedPath.substring(startIndex, endIndex));
             } catch (NumberFormatException e) {
                 return null;
             }
@@ -811,5 +819,46 @@ public class GuiContainerFinder extends GuiScreen {
         } else {
             return String.valueOf(count);
         }
+    }
+
+    /**
+     * Formats numbers with comma separators for better readability
+     * E.g., 1000 -> "1,000", 1000000 -> "1,000,000"
+     */
+    private String formatNumberWithSeparator(int count) {
+        return String.format("%,d", count);
+    }
+
+    /**
+     * Strips Minecraft color and formatting codes (§ followed by any character)
+     * from a string to allow proper text searching
+     */
+    private String stripColorCodes(String text) {
+        if (text == null) {
+            return "";
+        }
+        // Remove all § followed by any character
+        return text.replaceAll("§.", "");
+    }
+
+    /**
+     * Gets the item name with rarity color codes included.
+     * The first line of the tooltip contains the properly colored item name.
+     */
+    private String getColoredItemName(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return "";
+        }
+        // Get the tooltip - first line is always the colored item name
+        List<String> tooltip = stack.getTooltip(mc.player,
+            mc.gameSettings.advancedItemTooltips ?
+            net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED :
+            net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+
+        if (tooltip.isEmpty()) {
+            return stack.getDisplayName();
+        }
+
+        return tooltip.get(0);
     }
 }

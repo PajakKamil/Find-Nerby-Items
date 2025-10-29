@@ -37,7 +37,8 @@ public class ModConfig {
                 8,
                 1,
                 64,
-                "The range in blocks to search for containers (forms a cube: range x range x range)"
+                "The range in blocks to search for containers (forms a cube: range x range x range)",
+                "config.findnearbyitems.searchRange"
             );
 
             highlightDuration = config.getInt(
@@ -46,14 +47,16 @@ public class ModConfig {
                 10,
                 1,
                 300,
-                "How long containers stay highlighted in seconds"
+                "How long containers stay highlighted in seconds",
+                "config.findnearbyitems.highlightDuration"
             );
 
             debugMode = config.getBoolean(
                 "debugMode",
                 "general",
                 false,
-                "Enable detailed debug logging to help troubleshoot issues"
+                "Enable detailed debug logging to help troubleshoot issues",
+                "config.findnearbyitems.debugMode"
             );
 
             highlightColorR = config.getInt(
@@ -62,7 +65,8 @@ public class ModConfig {
                 0,
                 0,
                 255,
-                "Red component of highlight color (0-255)"
+                "Red component of highlight color (0-255)",
+                "config.findnearbyitems.highlightColorR"
             );
 
             highlightColorG = config.getInt(
@@ -71,7 +75,8 @@ public class ModConfig {
                 255,
                 0,
                 255,
-                "Green component of highlight color (0-255)"
+                "Green component of highlight color (0-255)",
+                "config.findnearbyitems.highlightColorG"
             );
 
             highlightColorB = config.getInt(
@@ -80,7 +85,8 @@ public class ModConfig {
                 255,
                 0,
                 255,
-                "Blue component of highlight color (0-255)"
+                "Blue component of highlight color (0-255)",
+                "config.findnearbyitems.highlightColorB"
             );
 
             highlightColorAlpha = config.getInt(
@@ -89,7 +95,8 @@ public class ModConfig {
                 128,
                 0,
                 255,
-                "Alpha (transparency) of highlight color (0-255, where 0 is fully transparent)"
+                "Alpha (transparency) of highlight color (0-255, where 0 is fully transparent)",
+                "config.findnearbyitems.highlightColorAlpha"
             );
 
             guiBackgroundAlpha = config.getInt(
@@ -98,7 +105,8 @@ public class ModConfig {
                 224,
                 0,
                 255,
-                "Transparency of GUI background (0-255, where 0 is fully transparent and 255 is fully opaque)"
+                "Transparency of GUI background (0-255, where 0 is fully transparent and 255 is fully opaque)",
+                "config.findnearbyitems.guiBackgroundAlpha"
             );
 
         } catch (Exception e) {

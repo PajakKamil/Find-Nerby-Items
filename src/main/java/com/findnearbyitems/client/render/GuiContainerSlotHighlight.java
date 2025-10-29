@@ -34,6 +34,12 @@ public class GuiContainerSlotHighlight {
         }
 
         GuiContainer guiContainer = (GuiContainer) event.getGui();
+
+        // Exclude player inventory GUIs (survival and creative)
+        if (isPlayerInventoryGui(guiContainer)) {
+            return;
+        }
+
         Minecraft mc = Minecraft.getMinecraft();
 
         if (mc.player == null || mc.world == null) {
@@ -75,6 +81,17 @@ public class GuiContainerSlotHighlight {
 
         // Render highlights on the slots
         renderSlotHighlights(guiContainer, allSlots);
+    }
+
+    /**
+     * Checks if the GUI is a player inventory GUI (survival or creative)
+     * These should never have slot highlighting as they're not world containers
+     */
+    private static boolean isPlayerInventoryGui(GuiContainer gui) {
+        String className = gui.getClass().getName();
+        // Check for vanilla inventory GUIs
+        return className.equals("net.minecraft.client.gui.inventory.GuiInventory") ||
+               className.equals("net.minecraft.client.gui.inventory.GuiContainerCreative");
     }
 
     /**
@@ -353,13 +370,16 @@ public class GuiContainerSlotHighlight {
      */
     @SubscribeEvent
     public static void onGuiClosed(net.minecraftforge.client.event.GuiOpenEvent event) {
+        // Always clear cache when GUI changes to force re-detection for the new GUI
+        // This prevents using stale position data from a previously opened container
+        lastLookedAtContainer = null;
+
         if (event.getGui() == null || !(event.getGui() instanceof GuiContainer)) {
             // Unfreeze and extend all timers when closing any container
             if (isContainerOpen) {
                 ContainerHighlighter.unfreezeAllTimers();
                 isContainerOpen = false;
             }
-            lastLookedAtContainer = null;
         }
     }
 }

@@ -1,1 +1,53 @@
+# Key Bindings
 key.findnearbyitems.open=Open Container Finder
+key.categories.findnearbyitems=Find Nearby Items
+
+# GUI
+gui.findnearbyitems.title=Nearby Items (Range: %d blocks)
+gui.findnearbyitems.search=Search:
+gui.findnearbyitems.search.hint=Prefixes: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.prefixes=Search prefixes: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.try=Try: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.different=or different search terms
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=No items found
+gui.findnearbyitems.nocontainers=No containers with items nearby
+gui.findnearbyitems.multiplayer.tip=Try opening chests in multiplayer
+gui.findnearbyitems.scroll=Scroll: %d/%d
+gui.findnearbyitems.slot=Slot %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=Total: %s item(s)
+gui.findnearbyitems.tooltip.foundin=Found in %d container(s):
+gui.findnearbyitems.tooltip.andmore=  ... and %d more
+gui.findnearbyitems.tooltip.nested=Nested in containers:
+gui.findnearbyitems.tooltip.enderchest=Ender Chest: %d item(s)
+gui.findnearbyitems.tooltip.clickhint=Click to highlight containers
+gui.findnearbyitems.tooltip.enderchest.nohighlight=Ender Chest items cannot be highlighted
+
+# Chat Messages
+gui.findnearbyitems.chat.found=Found %s:
+gui.findnearbyitems.chat.worldcontainers=World Containers:
+gui.findnearbyitems.chat.enderchest=Ender Chest:
+gui.findnearbyitems.chat.totalin=%d total in %d location(s)
+gui.findnearbyitems.chat.andmore=  ... and %d more
+gui.findnearbyitems.chat.nolocations=No locations found!
+
+# Configuration
+config.findnearbyitems.title=Find Nearby Items Configuration
+config.findnearbyitems.searchRange=Search Range
+config.findnearbyitems.searchRange.tooltip=The range in blocks to search for containers (forms a cube: range x range x range)
+config.findnearbyitems.highlightDuration=Highlight Duration
+config.findnearbyitems.highlightDuration.tooltip=How long containers stay highlighted in seconds
+config.findnearbyitems.debugMode=Debug Mode
+config.findnearbyitems.debugMode.tooltip=Enable detailed debug logging to help troubleshoot issues
+config.findnearbyitems.highlightColorR=Highlight Red
+config.findnearbyitems.highlightColorR.tooltip=Red component of highlight color (0-255)
+config.findnearbyitems.highlightColorG=Highlight Green
+config.findnearbyitems.highlightColorG.tooltip=Green component of highlight color (0-255)
+config.findnearbyitems.highlightColorB=Highlight Blue
+config.findnearbyitems.highlightColorB.tooltip=Blue component of highlight color (0-255)
+config.findnearbyitems.highlightColorAlpha=Highlight Alpha
+config.findnearbyitems.highlightColorAlpha.tooltip=Alpha (transparency) of highlight color (0-255, where 0 is fully transparent)
+config.findnearbyitems.guiBackgroundAlpha=GUI Background Alpha
+config.findnearbyitems.guiBackgroundAlpha.tooltip=Transparency of GUI background (0-255, where 0 is fully transparent and 255 is fully opaque)

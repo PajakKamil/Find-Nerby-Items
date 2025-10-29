@@ -314,11 +314,9 @@ public class ContainerHighlighter {
                 tessellator.draw();
                 GlStateManager.enableTexture2D();
 
-                // Draw text using configured highlight color
-                int color = (int)(255 * alpha) << 24 |
-                           (ModConfig.highlightColorR << 16) |
-                           (ModConfig.highlightColorG << 8) |
-                           ModConfig.highlightColorB;
+                // Draw text with white base color to preserve item rarity colors
+                // (color codes in displayText will override the RGB while keeping alpha)
+                int color = (int)(255 * alpha) << 24 | 0xFFFFFF;
                 mc.fontRenderer.drawString(displayText, -textWidth / 2, yOffset, color);
 
                 yOffset += 10;

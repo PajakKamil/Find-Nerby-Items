@@ -81,6 +81,15 @@ dependencies {
 
 }
 
+// Exclude ASM 6.2 libraries that conflict with Forge's bundled ASM 5.2
+configurations.all {
+    exclude group: 'org.ow2.asm', module: 'asm'
+    exclude group: 'org.ow2.asm', module: 'asm-tree'
+    exclude group: 'org.ow2.asm', module: 'asm-analysis'
+    exclude group: 'org.ow2.asm', module: 'asm-util'
+    exclude group: 'org.ow2.asm', module: 'asm-commons'
+}
+
 // Example for how to get properties into the manifest for reading by the runtime..
 jar {
     manifest {

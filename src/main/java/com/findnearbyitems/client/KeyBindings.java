@@ -13,7 +13,7 @@ import org.lwjgl.input.Keyboard;
 
 @Mod.EventBusSubscriber(Side.CLIENT)
 public class KeyBindings {
-    public static final String CATEGORY = "Find Nearby Items";
+    public static final String CATEGORY = "key.categories.findnearbyitems";
     public static KeyBinding openGui;
 
     public static void init() {
