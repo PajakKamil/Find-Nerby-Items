@@ -1,0 +1,53 @@
+# Key Bindings
+key.findnearbyitems.open=Abrir Localizador de Contêineres
+key.categories.findnearbyitems=Encontrar Itens Próximos
+
+# GUI
+gui.findnearbyitems.title=Itens Próximos (Alcance: %d blocos)
+gui.findnearbyitems.search=Buscar:
+gui.findnearbyitems.search.hint=Prefixos: @mod, &id, $ore, #dica
+gui.findnearbyitems.search.prefixes=Prefixos de busca: @mod, &id, $ore, #dica
+gui.findnearbyitems.search.try=Tente: @mod, &id, $ore, #dica
+gui.findnearbyitems.search.different=ou diferentes termos de busca
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=Nenhum item encontrado
+gui.findnearbyitems.nocontainers=Nenhum contêiner com itens próximo
+gui.findnearbyitems.multiplayer.tip=Tente abrir baús no multiplayer
+gui.findnearbyitems.scroll=Rolar: %d/%d
+gui.findnearbyitems.slot=Slot %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=Total: %s item(ns)
+gui.findnearbyitems.tooltip.foundin=Encontrado em %d contêiner(es):
+gui.findnearbyitems.tooltip.andmore=  ... e mais %d
+gui.findnearbyitems.tooltip.nested=Aninhado em contêineres:
+gui.findnearbyitems.tooltip.enderchest=Baú do End: %d item(ns)
+gui.findnearbyitems.tooltip.clickhint=Clique para destacar contêineres
+gui.findnearbyitems.tooltip.enderchest.nohighlight=Itens do Baú do End não podem ser destacados
+
+# Chat Messages
+gui.findnearbyitems.chat.found=Encontrado %s:
+gui.findnearbyitems.chat.worldcontainers=Contêineres do Mundo:
+gui.findnearbyitems.chat.enderchest=Baú do End:
+gui.findnearbyitems.chat.totalin=%d total em %d local(is)
+gui.findnearbyitems.chat.andmore=  ... e mais %d
+gui.findnearbyitems.chat.nolocations=Nenhum local encontrado!
+
+# Configuration
+config.findnearbyitems.title=Configuração de Encontrar Itens Próximos
+config.findnearbyitems.searchRange=Alcance de Busca
+config.findnearbyitems.searchRange.tooltip=O alcance em blocos para buscar contêineres (forma um cubo: alcance x alcance x alcance)
+config.findnearbyitems.highlightDuration=Duração do Destaque
+config.findnearbyitems.highlightDuration.tooltip=Por quanto tempo os contêineres ficam destacados em segundos
+config.findnearbyitems.debugMode=Modo de Depuração
+config.findnearbyitems.debugMode.tooltip=Ativar registro detalhado de depuração para ajudar a solucionar problemas
+config.findnearbyitems.highlightColorR=Vermelho do Destaque
+config.findnearbyitems.highlightColorR.tooltip=Componente vermelho da cor do destaque (0-255)
+config.findnearbyitems.highlightColorG=Verde do Destaque
+config.findnearbyitems.highlightColorG.tooltip=Componente verde da cor do destaque (0-255)
+config.findnearbyitems.highlightColorB=Azul do Destaque
+config.findnearbyitems.highlightColorB.tooltip=Componente azul da cor do destaque (0-255)
+config.findnearbyitems.highlightColorAlpha=Alfa do Destaque
+config.findnearbyitems.highlightColorAlpha.tooltip=Alfa (transparência) da cor do destaque (0-255, onde 0 é totalmente transparente)
+config.findnearbyitems.guiBackgroundAlpha=Alfa do Fundo da GUI
+config.findnearbyitems.guiBackgroundAlpha.tooltip=Transparência do fundo da GUI (0-255, onde 0 é totalmente transparente e 255 é totalmente opaco)

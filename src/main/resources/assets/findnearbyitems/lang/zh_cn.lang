@@ -1,0 +1,53 @@
+# Key Bindings
+key.findnearbyitems.open=打开容器搜索
+key.categories.findnearbyitems=查找附近物品
+
+# GUI
+gui.findnearbyitems.title=附近物品（范围：%d 格）
+gui.findnearbyitems.search=搜索：
+gui.findnearbyitems.search.hint=前缀：@模组，&id，$矿词，#提示
+gui.findnearbyitems.search.prefixes=搜索前缀：@模组，&id，$矿词，#提示
+gui.findnearbyitems.search.try=尝试：@模组，&id，$矿词，#提示
+gui.findnearbyitems.search.different=或不同的搜索条件
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=未找到物品
+gui.findnearbyitems.nocontainers=附近没有包含物品的容器
+gui.findnearbyitems.multiplayer.tip=尝试在多人游戏中打开箱子
+gui.findnearbyitems.scroll=滚动：%d/%d
+gui.findnearbyitems.slot=槽位 %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=总计：%s 个物品
+gui.findnearbyitems.tooltip.foundin=在 %d 个容器中找到：
+gui.findnearbyitems.tooltip.andmore=  ……还有 %d 个
+gui.findnearbyitems.tooltip.nested=嵌套于容器中：
+gui.findnearbyitems.tooltip.enderchest=末影箱：%d 个物品
+gui.findnearbyitems.tooltip.clickhint=点击以高亮容器
+gui.findnearbyitems.tooltip.enderchest.nohighlight=末影箱物品无法高亮
+
+# Chat Messages
+gui.findnearbyitems.chat.found=找到 %s：
+gui.findnearbyitems.chat.worldcontainers=世界容器：
+gui.findnearbyitems.chat.enderchest=末影箱：
+gui.findnearbyitems.chat.totalin=总计 %d 个在 %d 个位置
+gui.findnearbyitems.chat.andmore=  ……还有 %d 个
+gui.findnearbyitems.chat.nolocations=未找到位置！
+
+# Configuration
+config.findnearbyitems.title=查找附近物品配置
+config.findnearbyitems.searchRange=搜索范围
+config.findnearbyitems.searchRange.tooltip=搜索容器的范围（以方块为单位，形成立方体：范围 x 范围 x 范围）
+config.findnearbyitems.highlightDuration=高亮持续时间
+config.findnearbyitems.highlightDuration.tooltip=容器保持高亮的时间（以秒为单位）
+config.findnearbyitems.debugMode=调试模式
+config.findnearbyitems.debugMode.tooltip=启用详细的调试日志以帮助排查问题
+config.findnearbyitems.highlightColorR=高亮红色
+config.findnearbyitems.highlightColorR.tooltip=高亮颜色的红色分量（0-255）
+config.findnearbyitems.highlightColorG=高亮绿色
+config.findnearbyitems.highlightColorG.tooltip=高亮颜色的绿色分量（0-255）
+config.findnearbyitems.highlightColorB=高亮蓝色
+config.findnearbyitems.highlightColorB.tooltip=高亮颜色的蓝色分量（0-255）
+config.findnearbyitems.highlightColorAlpha=高亮透明度
+config.findnearbyitems.highlightColorAlpha.tooltip=高亮颜色的透明度（0-255，其中 0 为完全透明）
+config.findnearbyitems.guiBackgroundAlpha=GUI 背景透明度
+config.findnearbyitems.guiBackgroundAlpha.tooltip=GUI 背景的透明度（0-255，其中 0 为完全透明，255 为完全不透明）

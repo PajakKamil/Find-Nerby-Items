@@ -1,0 +1,53 @@
+# Key Bindings
+key.findnearbyitems.open=Открыть поиск контейнеров
+key.categories.findnearbyitems=Поиск предметов рядом
+
+# GUI
+gui.findnearbyitems.title=Предметы рядом (Дальность: %d блоков)
+gui.findnearbyitems.search=Поиск:
+gui.findnearbyitems.search.hint=Префиксы: @мод, &id, $руда, #подсказка
+gui.findnearbyitems.search.prefixes=Префиксы поиска: @мод, &id, $руда, #подсказка
+gui.findnearbyitems.search.try=Попробуйте: @мод, &id, $руда, #подсказка
+gui.findnearbyitems.search.different=или другие условия поиска
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=Предметы не найдены
+gui.findnearbyitems.nocontainers=Нет контейнеров с предметами рядом
+gui.findnearbyitems.multiplayer.tip=Попробуйте открыть сундуки в мультиплеере
+gui.findnearbyitems.scroll=Прокрутка: %d/%d
+gui.findnearbyitems.slot=Слот %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=Всего: %s предм.
+gui.findnearbyitems.tooltip.foundin=Найдено в %d контейнер(ах):
+gui.findnearbyitems.tooltip.andmore=  ... и ещё %d
+gui.findnearbyitems.tooltip.nested=Вложено в контейнеры:
+gui.findnearbyitems.tooltip.enderchest=Сундук Края: %d предм.
+gui.findnearbyitems.tooltip.clickhint=Нажмите, чтобы подсветить контейнеры
+gui.findnearbyitems.tooltip.enderchest.nohighlight=Предметы из Сундука Края нельзя подсветить
+
+# Chat Messages
+gui.findnearbyitems.chat.found=Найдено %s:
+gui.findnearbyitems.chat.worldcontainers=Контейнеры в мире:
+gui.findnearbyitems.chat.enderchest=Сундук Края:
+gui.findnearbyitems.chat.totalin=%d всего в %d местах
+gui.findnearbyitems.chat.andmore=  ... и ещё %d
+gui.findnearbyitems.chat.nolocations=Местоположения не найдены!
+
+# Configuration
+config.findnearbyitems.title=Настройки поиска предметов
+config.findnearbyitems.searchRange=Дальность поиска
+config.findnearbyitems.searchRange.tooltip=Дальность поиска контейнеров в блоках (формирует куб: дальность x дальность x дальность)
+config.findnearbyitems.highlightDuration=Длительность подсветки
+config.findnearbyitems.highlightDuration.tooltip=Как долго контейнеры остаются подсвеченными (в секундах)
+config.findnearbyitems.debugMode=Режим отладки
+config.findnearbyitems.debugMode.tooltip=Включить детальное логирование для решения проблем
+config.findnearbyitems.highlightColorR=Красный (подсветка)
+config.findnearbyitems.highlightColorR.tooltip=Красная компонента цвета подсветки (0-255)
+config.findnearbyitems.highlightColorG=Зелёный (подсветка)
+config.findnearbyitems.highlightColorG.tooltip=Зелёная компонента цвета подсветки (0-255)
+config.findnearbyitems.highlightColorB=Синий (подсветка)
+config.findnearbyitems.highlightColorB.tooltip=Синяя компонента цвета подсветки (0-255)
+config.findnearbyitems.highlightColorAlpha=Прозрачность (подсветка)
+config.findnearbyitems.highlightColorAlpha.tooltip=Прозрачность цвета подсветки (0-255, где 0 - полностью прозрачный)
+config.findnearbyitems.guiBackgroundAlpha=Прозрачность фона GUI
+config.findnearbyitems.guiBackgroundAlpha.tooltip=Прозрачность фона интерфейса (0-255, где 0 - полностью прозрачный, 255 - полностью непрозрачный)

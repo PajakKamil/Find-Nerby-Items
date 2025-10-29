@@ -1,0 +1,53 @@
+# Key Bindings
+key.findnearbyitems.open=Otwórz wyszukiwarkę kontenerów
+key.categories.findnearbyitems=Znajdź przedmioty w pobliżu
+
+# GUI
+gui.findnearbyitems.title=Przedmioty w pobliżu (Zasięg: %d bloków)
+gui.findnearbyitems.search=Szukaj:
+gui.findnearbyitems.search.hint=Prefiksy: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.prefixes=Prefiksy wyszukiwania: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.try=Spróbuj: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.different=lub innych warunków wyszukiwania
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=Nie znaleziono przedmiotów
+gui.findnearbyitems.nocontainers=Brak kontenerów z przedmiotami w pobliżu
+gui.findnearbyitems.multiplayer.tip=Spróbuj otworzyć skrzynie w trybie wieloosobowym
+gui.findnearbyitems.scroll=Przewijanie: %d/%d
+gui.findnearbyitems.slot=Slot %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=Razem: %s przedmiot(ów)
+gui.findnearbyitems.tooltip.foundin=Znaleziono w %d kontenerze/ach:
+gui.findnearbyitems.tooltip.andmore=  ... i jeszcze %d
+gui.findnearbyitems.tooltip.nested=Zagnieżdżone w kontenerach:
+gui.findnearbyitems.tooltip.enderchest=Skrzynia Kresu: %d przedmiot(ów)
+gui.findnearbyitems.tooltip.clickhint=Kliknij, aby podświetlić kontenery
+gui.findnearbyitems.tooltip.enderchest.nohighlight=Przedmioty ze Skrzyni Kresu nie mogą być podświetlone
+
+# Chat Messages
+gui.findnearbyitems.chat.found=Znaleziono %s:
+gui.findnearbyitems.chat.worldcontainers=Kontenery w świecie:
+gui.findnearbyitems.chat.enderchest=Skrzynia Kresu:
+gui.findnearbyitems.chat.totalin=%d razem w %d lokalizacji/ach
+gui.findnearbyitems.chat.andmore=  ... i jeszcze %d
+gui.findnearbyitems.chat.nolocations=Nie znaleziono lokalizacji!
+
+# Configuration
+config.findnearbyitems.title=Konfiguracja znajdowania przedmiotów w pobliżu
+config.findnearbyitems.searchRange=Zasięg wyszukiwania
+config.findnearbyitems.searchRange.tooltip=Zasięg w blokach do wyszukiwania kontenerów (tworzy sześcian: zasięg x zasięg x zasięg)
+config.findnearbyitems.highlightDuration=Czas trwania podświetlenia
+config.findnearbyitems.highlightDuration.tooltip=Jak długo kontenery pozostają podświetlone w sekundach
+config.findnearbyitems.debugMode=Tryb debugowania
+config.findnearbyitems.debugMode.tooltip=Włącz szczegółowe logowanie debugowania, aby pomóc w rozwiązywaniu problemów
+config.findnearbyitems.highlightColorR=Czerwony podświetlenia
+config.findnearbyitems.highlightColorR.tooltip=Składowa czerwona koloru podświetlenia (0-255)
+config.findnearbyitems.highlightColorG=Zielony podświetlenia
+config.findnearbyitems.highlightColorG.tooltip=Składowa zielona koloru podświetlenia (0-255)
+config.findnearbyitems.highlightColorB=Niebieski podświetlenia
+config.findnearbyitems.highlightColorB.tooltip=Składowa niebieska koloru podświetlenia (0-255)
+config.findnearbyitems.highlightColorAlpha=Alfa podświetlenia
+config.findnearbyitems.highlightColorAlpha.tooltip=Alfa (przezroczystość) koloru podświetlenia (0-255, gdzie 0 jest całkowicie przezroczyste)
+config.findnearbyitems.guiBackgroundAlpha=Alfa tła GUI
+config.findnearbyitems.guiBackgroundAlpha.tooltip=Przezroczystość tła GUI (0-255, gdzie 0 jest całkowicie przezroczyste, a 255 całkowicie nieprzezroczyste)

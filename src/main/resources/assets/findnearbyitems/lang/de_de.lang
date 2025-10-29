@@ -1,0 +1,53 @@
+# Key Bindings
+key.findnearbyitems.open=Behältersuche öffnen
+key.categories.findnearbyitems=Gegenstände in der Nähe finden
+
+# GUI
+gui.findnearbyitems.title=Gegenstände in der Nähe (Reichweite: %d Blöcke)
+gui.findnearbyitems.search=Suchen:
+gui.findnearbyitems.search.hint=Präfixe: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.prefixes=Suchpräfixe: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.try=Versuche: @mod, &id, $ore, #tooltip
+gui.findnearbyitems.search.different=oder andere Suchbegriffe
+gui.findnearbyitems.button.close=X
+gui.findnearbyitems.noitems=Keine Gegenstände gefunden
+gui.findnearbyitems.nocontainers=Keine Behälter mit Gegenständen in der Nähe
+gui.findnearbyitems.multiplayer.tip=Versuche, Truhen im Mehrspielermodus zu öffnen
+gui.findnearbyitems.scroll=Scrollen: %d/%d
+gui.findnearbyitems.slot=Slot %d
+
+# Tooltips
+gui.findnearbyitems.tooltip.total=Gesamt: %s Gegenstand/Gegenstände
+gui.findnearbyitems.tooltip.foundin=Gefunden in %d Behälter(n):
+gui.findnearbyitems.tooltip.andmore=  ... und %d weitere
+gui.findnearbyitems.tooltip.nested=Verschachtelt in Behältern:
+gui.findnearbyitems.tooltip.enderchest=Endertruhe: %d Gegenstand/Gegenstände
+gui.findnearbyitems.tooltip.clickhint=Klicken, um Behälter hervorzuheben
+gui.findnearbyitems.tooltip.enderchest.nohighlight=Endertruhen-Gegenstände können nicht hervorgehoben werden
+
+# Chat Messages
+gui.findnearbyitems.chat.found=%s gefunden:
+gui.findnearbyitems.chat.worldcontainers=Welt-Behälter:
+gui.findnearbyitems.chat.enderchest=Endertruhe:
+gui.findnearbyitems.chat.totalin=%d insgesamt an %d Ort(en)
+gui.findnearbyitems.chat.andmore=  ... und %d weitere
+gui.findnearbyitems.chat.nolocations=Keine Orte gefunden!
+
+# Configuration
+config.findnearbyitems.title=Konfiguration für Gegenstände in der Nähe finden
+config.findnearbyitems.searchRange=Suchreichweite
+config.findnearbyitems.searchRange.tooltip=Die Reichweite in Blöcken zum Suchen von Behältern (bildet einen Würfel: Reichweite x Reichweite x Reichweite)
+config.findnearbyitems.highlightDuration=Hervorhebungsdauer
+config.findnearbyitems.highlightDuration.tooltip=Wie lange Behälter hervorgehoben bleiben in Sekunden
+config.findnearbyitems.debugMode=Debug-Modus
+config.findnearbyitems.debugMode.tooltip=Detailliertes Debug-Logging aktivieren, um bei der Fehlerbehebung zu helfen
+config.findnearbyitems.highlightColorR=Hervorhebung Rot
+config.findnearbyitems.highlightColorR.tooltip=Rot-Komponente der Hervorhebungsfarbe (0-255)
+config.findnearbyitems.highlightColorG=Hervorhebung Grün
+config.findnearbyitems.highlightColorG.tooltip=Grün-Komponente der Hervorhebungsfarbe (0-255)
+config.findnearbyitems.highlightColorB=Hervorhebung Blau
+config.findnearbyitems.highlightColorB.tooltip=Blau-Komponente der Hervorhebungsfarbe (0-255)
+config.findnearbyitems.highlightColorAlpha=Hervorhebung Alpha
+config.findnearbyitems.highlightColorAlpha.tooltip=Alpha (Transparenz) der Hervorhebungsfarbe (0-255, wobei 0 vollständig transparent ist)
+config.findnearbyitems.guiBackgroundAlpha=GUI-Hintergrund Alpha
+config.findnearbyitems.guiBackgroundAlpha.tooltip=Transparenz des GUI-Hintergrunds (0-255, wobei 0 vollständig transparent und 255 vollständig undurchsichtig ist)
