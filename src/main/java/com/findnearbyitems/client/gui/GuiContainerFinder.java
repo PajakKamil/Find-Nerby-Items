@@ -314,11 +314,13 @@ public class GuiContainerFinder extends GuiScreen {
                     drawRect(x, y, x + 16, y + 16, 0x40FFFFFF); // White overlay
                 }
 
-                // Draw item with effects (enchantment glint)
+                // Render the item and its effects normally
+                GlStateManager.pushMatrix();
                 this.itemRender.renderItemAndEffectIntoGUI(stack, x, y);
-
                 // Draw durability bar (if item has durability)
                 this.itemRender.renderItemOverlayIntoGUI(this.fontRenderer, stack, x, y, "");
+                GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
+                GlStateManager.popMatrix();
 
                 // Draw count (total sum of items for this location type)
                 List<ItemLocationData> locations = itemMap.get(displayItem);

@@ -21,6 +21,7 @@ public class ModConfig {
     // GUI transparency (0-255, where 0 is fully transparent and 255 is fully opaque)
     public static int guiBackgroundAlpha = 224;  // Default 0xE0
 
+
     public static void init(File configFile) {
         config = new Configuration(configFile);
         loadConfig();

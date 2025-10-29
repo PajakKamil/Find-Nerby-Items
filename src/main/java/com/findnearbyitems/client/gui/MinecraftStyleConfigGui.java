@@ -85,6 +85,7 @@ public class MinecraftStyleConfigGui extends GuiScreen {
         guiAlphaField.setText(String.valueOf(ModConfig.guiBackgroundAlpha));
         guiAlphaField.setMaxStringLength(3);
 
+
         // Debug mode button
         debugModeButton = new GuiButton(10, centerX - 75, this.height - 52, 150, 20,
             "Debug Mode: " + (ModConfig.debugMode ? "ON" : "OFF"));
@@ -168,6 +169,7 @@ public class MinecraftStyleConfigGui extends GuiScreen {
 
         drawConfigEntry("GUI Background Alpha (0-255):", guiAlphaField, contentLeft, fieldX, yPos);
         yPos += ENTRY_HEIGHT;
+
 
         // GUI preview
         yPos += 5;
