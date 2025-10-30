@@ -57,6 +57,7 @@ src/main/
 │   │   ├── KeyBindings.java              - Keybinding handler (H key)
 │   │   ├── gui/
 │   │   │   ├── GuiContainerFinder.java   - Main GUI showing items
+│   │   │   ├── TooltipRenderer.java      - Tooltip rendering utility (uses GuiUtils)
 │   │   │   ├── GuiFactory.java           - Config GUI factory
 │   │   │   └── ModConfigGui.java         - Config screen
 │   │   └── render/
@@ -64,7 +65,8 @@ src/main/
 │   ├── config/
 │   │   └── ModConfig.java                - Configuration handler
 │   └── util/
-│       └── ContainerScanner.java         - Scans nearby containers
+│       ├── ContainerScanner.java         - Scans nearby containers
+│       └── PositionUtils.java            - Position normalization & comparison utilities
 └── resources/
     ├── assets/findnearbyitems/lang/
     │   ├── en_us.lang                    - English localization

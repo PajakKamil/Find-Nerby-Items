@@ -8,14 +8,18 @@ import net.minecraftforge.fml.common.network.ByteBufUtils;
 
 public class ItemStackWrapper {
     private ItemStack stack;
+    private int cachedHashCode;
+    private boolean hashComputed;
 
     public ItemStackWrapper() {
         this.stack = ItemStack.EMPTY;
+        this.hashComputed = false;
     }
 
     public ItemStackWrapper(ItemStack stack) {
         this.stack = stack.copy();
         this.stack.setCount(1);
+        this.hashComputed = false;
     }
 
     public ItemStack getStack() {
@@ -41,6 +45,7 @@ public class ItemStackWrapper {
 
     public void fromBytes(ByteBuf buf) {
         stack = ByteBufUtils.readItemStack(buf);
+        hashComputed = false; // Invalidate cache when reading new data
     }
 
     @Override
@@ -53,12 +58,17 @@ public class ItemStackWrapper {
 
     @Override
     public int hashCode() {
-        int result = Item.getIdFromItem(stack.getItem());
-        result = 31 * result + stack.getMetadata();
-        NBTTagCompound nbt = stack.getTagCompound();
-        if (nbt != null) {
-            result = 31 * result + nbt.hashCode();
+        // Cache the hash code since NBT hashCode is expensive
+        if (!hashComputed) {
+            int result = Item.getIdFromItem(stack.getItem());
+            result = 31 * result + stack.getMetadata();
+            NBTTagCompound nbt = stack.getTagCompound();
+            if (nbt != null) {
+                result = 31 * result + nbt.hashCode();
+            }
+            cachedHashCode = result;
+            hashComputed = true;
         }
-        return result;
+        return cachedHashCode;
     }
 }

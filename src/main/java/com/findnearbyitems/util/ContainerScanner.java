@@ -19,6 +19,27 @@ import java.util.*;
 
 public class ContainerScanner {
 
+    // Cache of shulker box blocks for O(1) lookup
+    private static final Set<Block> SHULKER_BOXES = new HashSet<>();
+    static {
+        SHULKER_BOXES.add(Blocks.WHITE_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.ORANGE_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.MAGENTA_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.LIGHT_BLUE_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.YELLOW_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.LIME_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.PINK_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.GRAY_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.SILVER_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.CYAN_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.PURPLE_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.BLUE_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.BROWN_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.GREEN_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.RED_SHULKER_BOX);
+        SHULKER_BOXES.add(Blocks.BLACK_SHULKER_BOX);
+    }
+
     public static class ItemLocation {
         public final ItemStack stack;
         public final BlockPos pos;
@@ -85,25 +106,35 @@ public class ContainerScanner {
         int containersFound = 0;
         int blocksScanned = 0;
 
+        // Use MutableBlockPos to avoid creating thousands of BlockPos objects
+        BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+
         // Scan all blocks in range
         for (int x = -range; x <= range; x++) {
             for (int y = -range; y <= range; y++) {
                 for (int z = -range; z <= range; z++) {
-                    BlockPos pos = playerPos.add(x, y, z);
+                    mutablePos.setPos(playerPos.getX() + x, playerPos.getY() + y, playerPos.getZ() + z);
                     blocksScanned++;
-                    TileEntity te = world.getTileEntity(pos);
 
-                    if (te != null) {
-                        FindNearbyItems.logger.debug("Found TileEntity at " + pos + ": " + te.getClass().getName());
+                    // Skip air blocks early to avoid unnecessary TileEntity lookups
+                    if (world.isAirBlock(mutablePos)) {
+                        continue;
+                    }
+
+                    TileEntity te = world.getTileEntity(mutablePos);
+
+                    if (te != null && ModConfig.debugMode) {
+                        FindNearbyItems.logger.debug("Found TileEntity at " + mutablePos + ": " + te.getClass().getName());
                     }
 
                     if (te instanceof IInventory) {
                         IInventory inventory = (IInventory) te;
                         containersFound++;
                         if (ModConfig.debugMode) {
-                            FindNearbyItems.logger.info("Found container at " + pos + ": " + te.getClass().getSimpleName() + " with " + inventory.getSizeInventory() + " slots");
+                            FindNearbyItems.logger.info("Found container at " + mutablePos + ": " + te.getClass().getSimpleName() + " with " + inventory.getSizeInventory() + " slots");
                         }
-                        scanInventory(inventory, pos, itemMap);
+                        // Create immutable BlockPos for storage
+                        scanInventory(inventory, mutablePos.toImmutable(), itemMap);
                     }
                 }
             }
@@ -274,16 +305,9 @@ public class ContainerScanner {
             return false;
         }
 
-        // Check for shulker boxes (all 17 types including undyed)
+        // Check for shulker boxes using HashSet for O(1) lookup
         Block block = Block.getBlockFromItem(stack.getItem());
-        if (block == Blocks.WHITE_SHULKER_BOX || block == Blocks.ORANGE_SHULKER_BOX ||
-            block == Blocks.MAGENTA_SHULKER_BOX || block == Blocks.LIGHT_BLUE_SHULKER_BOX ||
-            block == Blocks.YELLOW_SHULKER_BOX || block == Blocks.LIME_SHULKER_BOX ||
-            block == Blocks.PINK_SHULKER_BOX || block == Blocks.GRAY_SHULKER_BOX ||
-            block == Blocks.SILVER_SHULKER_BOX || block == Blocks.CYAN_SHULKER_BOX ||
-            block == Blocks.PURPLE_SHULKER_BOX || block == Blocks.BLUE_SHULKER_BOX ||
-            block == Blocks.BROWN_SHULKER_BOX || block == Blocks.GREEN_SHULKER_BOX ||
-            block == Blocks.RED_SHULKER_BOX || block == Blocks.BLACK_SHULKER_BOX) {
+        if (SHULKER_BOXES.contains(block)) {
             return true;
         }
 

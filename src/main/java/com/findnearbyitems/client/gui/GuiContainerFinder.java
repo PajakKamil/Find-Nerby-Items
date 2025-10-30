@@ -6,6 +6,7 @@ import com.findnearbyitems.config.ModConfig;
 import com.findnearbyitems.network.ItemLocationData;
 import com.findnearbyitems.network.PacketHandler;
 import com.findnearbyitems.network.PacketRequestScan;
+import com.findnearbyitems.util.PositionUtils;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
@@ -373,94 +374,9 @@ public class GuiContainerFinder extends GuiScreen {
                 int y = startY + row * (ITEM_SIZE + ITEM_SPACING);
 
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
-                    // Get full vanilla tooltip (includes name, enchantments, lore, durability, etc.)
-                    List<String> tooltip = stack.getTooltip(mc.player, mc.gameSettings.advancedItemTooltips ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
-
+                    // Use TooltipRenderer for clean, centralized tooltip rendering
                     List<ItemLocationData> locations = itemMap.get(displayItem);
-                    int totalCount = 0;
-                    if (locations != null) {
-                        for (ItemLocationData location : locations) {
-                            totalCount += location.getCount();
-                        }
-
-                        // Split entries: direct container, nested, and Ender Chest
-                        int enderCount = 0;
-                        int nestedCount = 0;
-                        Map<BlockPos, Integer> directContainerTotals = new HashMap<>();
-                        List<String> nestedLocations = new ArrayList<>();
-
-                        for (ItemLocationData location : locations) {
-                            if (location.isEnderChest()) {
-                                enderCount += location.getCount();
-                                if (location.isNested()) {
-                                    nestedLocations.add("  " + location.getNestedPath() + " x" + location.getCount());
-                                }
-                            } else if (location.isNested()) {
-                                nestedCount += location.getCount();
-                                BlockPos pos = location.getPos();
-                                String locStr = "[" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] " +
-                                               location.getNestedPath() + " x" + location.getCount();
-                                nestedLocations.add("  " + locStr);
-                            } else {
-                                BlockPos pos = normalizeDoubleChestPosition(location.getPos());
-                                directContainerTotals.put(pos, directContainerTotals.getOrDefault(pos, 0) + location.getCount());
-                            }
-                        }
-
-                        // Add our custom location info after the vanilla tooltip
-                        tooltip.add("");
-                        tooltip.add(I18n.format("gui.findnearbyitems.tooltip.total", formatNumberWithSeparator(totalCount)));
-
-                        // Show direct containers first
-                        if (!directContainerTotals.isEmpty()) {
-                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.foundin", directContainerTotals.size()));
-
-                            // Show up to 3 direct container locations
-                            int count = 0;
-                            for (Map.Entry<BlockPos, Integer> entry : directContainerTotals.entrySet()) {
-                                if (count >= 3) {
-                                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (directContainerTotals.size() - 3)));
-                                    break;
-                                }
-                                BlockPos pos = entry.getKey();
-                                int qty = entry.getValue();
-                                tooltip.add("  [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "] x" + qty);
-                                count++;
-                            }
-                        }
-
-                        // Show nested locations
-                        if (!nestedLocations.isEmpty()) {
-                            tooltip.add("");
-                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.nested"));
-                            int shown = 0;
-                            for (String nestedLoc : nestedLocations) {
-                                if (shown >= 5) {
-                                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (nestedLocations.size() - 5)));
-                                    break;
-                                }
-                                tooltip.add(nestedLoc);
-                                shown++;
-                            }
-                        }
-
-                        // Show Ender Chest info if present and not already shown in nested
-                        if (enderCount > 0 && nestedLocations.stream().noneMatch(s -> s.contains("Ender Chest"))) {
-                            tooltip.add("");
-                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.enderchest", enderCount));
-                        }
-
-                        // Add click hint
-                        if (!directContainerTotals.isEmpty() || nestedCount > 0) {
-                            tooltip.add("");
-                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.clickhint"));
-                        } else if (enderCount > 0) {
-                            tooltip.add("");
-                            tooltip.add(I18n.format("gui.findnearbyitems.tooltip.enderchest.nohighlight"));
-                        }
-                    }
-
-                    this.drawHoveringText(tooltip, mouseX, mouseY);
+                    TooltipRenderer.drawItemTooltip(stack, locations, mouseX, mouseY, width, height, fontRenderer, mc);
                     break;
                 }
             }
@@ -641,10 +557,6 @@ public class GuiContainerFinder extends GuiScreen {
     }
 
     /**
-     * Normalizes double chest positions so both halves map to the same position.
-     * This prevents highlighting the same double chest twice.
-     */
-    /**
      * Extracts the parent slot number from a nested path
      * E.g., "Slot 5 (Shulker Box) → Slot 12" returns 5
      * E.g., "Ender Chest Slot 3 (Shulker Box) → Slot 7" returns 3
@@ -677,55 +589,6 @@ public class GuiContainerFinder extends GuiScreen {
         }
 
         return null;
-    }
-
-    private BlockPos normalizeDoubleChestPosition(BlockPos pos) {
-        if (mc.world == null) {
-            return pos;
-        }
-
-        net.minecraft.tileentity.TileEntity te = mc.world.getTileEntity(pos);
-        if (!(te instanceof net.minecraft.tileentity.TileEntityChest)) {
-            return pos;
-        }
-
-        // Check all four adjacent positions for another chest
-        BlockPos[] adjacentPositions = {
-            pos.north(),  // -Z
-            pos.south(),  // +Z
-            pos.west(),   // -X
-            pos.east()    // +X
-        };
-
-        BlockPos minPos = pos;
-        long minKey = getPositionKey(pos);
-
-        for (BlockPos adjacentPos : adjacentPositions) {
-            net.minecraft.tileentity.TileEntity adjacentTe = mc.world.getTileEntity(adjacentPos);
-            if (adjacentTe instanceof net.minecraft.tileentity.TileEntityChest) {
-                // Found adjacent chest - use consistent ordering
-                long adjKey = getPositionKey(adjacentPos);
-                if (adjKey < minKey) {
-                    minPos = adjacentPos;
-                    minKey = adjKey;
-                }
-            }
-        }
-
-        return minPos;
-    }
-
-    /**
-     * Creates a unique sorting key for BlockPos to ensure consistent ordering.
-     * Lower coordinate values get lower keys.
-     */
-    private long getPositionKey(BlockPos pos) {
-        // Combine X, Y, Z into a single sortable long
-        // Y is least significant since double chests are always on same Y level
-        long x = (long)(pos.getX() & 0x3FFFFFF);
-        long z = (long)(pos.getZ() & 0x3FFFFFF);
-        long y = (long)(pos.getY() & 0xFFF);
-        return (x << 38) | (z << 12) | y;
     }
 
     @Override
@@ -831,14 +694,32 @@ public class GuiContainerFinder extends GuiScreen {
 
     /**
      * Strips Minecraft color and formatting codes (§ followed by any character)
-     * from a string to allow proper text searching
+     * from a string to allow proper text searching.
+     * Optimized to avoid regex for better performance.
      */
     private String stripColorCodes(String text) {
-        if (text == null) {
+        if (text == null || text.isEmpty()) {
             return "";
         }
-        // Remove all § followed by any character
-        return text.replaceAll("§.", "");
+
+        // Fast path: if no color codes exist, return as-is
+        int sectionIndex = text.indexOf('§');
+        if (sectionIndex == -1) {
+            return text;
+        }
+
+        // Manual parsing is faster than regex
+        StringBuilder result = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '§' && i + 1 < text.length()) {
+                // Skip this character and the next one (formatting code)
+                i++;
+            } else {
+                result.append(c);
+            }
+        }
+        return result.toString();
     }
 
     /**
