@@ -1,6 +1,7 @@
 package com.findnearbyitems.client.render;
 
 import com.findnearbyitems.config.ModConfig;
+import com.findnearbyitems.util.PositionUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -195,6 +196,48 @@ public class ContainerHighlighter {
         }
     }
 
+    /**
+     * Calculates smart Y offset for container labels to prevent overlapping.
+     * Containers within 2 blocks horizontally will have their labels stacked vertically.
+     *
+     * @param pos The position of the container whose label offset is being calculated
+     * @param allContainers All currently highlighted containers
+     * @return The Y offset to add to the base label position (y + 1.3)
+     */
+    private static double calculateLabelYOffset(BlockPos pos, Map<BlockPos, HighlightInfo> allContainers) {
+        final double STACK_DISTANCE = 2.0; // Horizontal distance threshold for stacking
+        final double STACK_HEIGHT = 0.4;   // Vertical spacing between stacked labels
+
+        int stackLevel = 0;
+
+        // Check all other highlighted containers
+        for (BlockPos otherPos : allContainers.keySet()) {
+            if (otherPos.equals(pos)) {
+                continue; // Skip self
+            }
+
+            // Calculate horizontal distance (ignore Y difference)
+            double dx = pos.getX() - otherPos.getX();
+            double dz = pos.getZ() - otherPos.getZ();
+            double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
+
+            // Check if containers are close enough to require stacking
+            if (horizontalDistance < STACK_DISTANCE) {
+                // Check if Y levels are similar (within 2 blocks vertically)
+                int dy = Math.abs(pos.getY() - otherPos.getY());
+                if (dy <= 2) {
+                    // Use consistent ordering to determine which label goes on top
+                    // Container with "higher" position key renders above
+                    if (PositionUtils.comparePositions(pos, otherPos) > 0) {
+                        stackLevel++;
+                    }
+                }
+            }
+        }
+
+        return stackLevel * STACK_HEIGHT;
+    }
+
     @SubscribeEvent
     public static void onRenderWorld(RenderWorldLastEvent event) {
         if (highlightedContainers.isEmpty()) {
@@ -271,7 +314,7 @@ public class ContainerHighlighter {
 
         // Render text labels for items
         GlStateManager.enableTexture2D();
-        GlStateManager.enableDepth();
+        GlStateManager.disableDepth(); // Disable depth testing so labels are always visible
         GlStateManager.depthMask(false);
 
         for (Map.Entry<BlockPos, HighlightInfo> entry : highlightedContainers.entrySet()) {
@@ -291,9 +334,10 @@ public class ContainerHighlighter {
                 continue;
             }
 
-            // Render item names above the container
+            // Render item names above the container with smart stacking
             double textX = pos.getX() + 0.5;
-            double textY = pos.getY() + 1.3;
+            double stackOffset = calculateLabelYOffset(pos, highlightedContainers);
+            double textY = pos.getY() + 1.3 + stackOffset;
             double textZ = pos.getZ() + 0.5;
 
             // Frustum culling for labels as well (small box around text position)
