@@ -8,7 +8,7 @@ This is a **Minecraft Forge 1.12.2** mod development environment using ForgeGrad
 
 **Package**: `com.findnearbyitems`
 **Mod ID**: `findnearbyitems`
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Forge Version**: 1.12.2-14.23.5.2860
 
 ## Build System

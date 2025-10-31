@@ -3,17 +3,24 @@ package com.findnearbyitems.client.render;
 import com.findnearbyitems.config.ModConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import com.findnearbyitems.FindNearbyItems;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.SlotItemHandler;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -26,6 +33,15 @@ public class GuiContainerSlotHighlight {
     private static BlockPos lastLookedAtContainer = null;
     private static long lastLookupTime = 0;
     private static boolean isContainerOpen = false;
+
+    // Reflection fields for SlotItemHandler
+    private static Field slotItemHandlerIndexField = null;
+    private static boolean slotItemHandlerIndexFieldInitialized = false;
+
+    // Debug logging throttle
+    private static long lastDebugLogTime = 0;
+    private static String lastLoggedContainerClass = "";
+    private static final long DEBUG_LOG_COOLDOWN_MS = 2000; // Log at most once every 2 seconds
 
     @SubscribeEvent
     public static void onGuiRenderPost(GuiScreenEvent.DrawScreenEvent.Post event) {
@@ -80,7 +96,7 @@ public class GuiContainerSlotHighlight {
         }
 
         // Render highlights on the slots
-        renderSlotHighlights(guiContainer, allSlots);
+        renderSlotHighlights(guiContainer, containerPos, allSlots);
     }
 
     /**
@@ -125,12 +141,15 @@ public class GuiContainerSlotHighlight {
         if (result != null && result.typeOfHit == RayTraceResult.Type.BLOCK) {
             BlockPos pos = result.getBlockPos();
             TileEntity te = mc.world.getTileEntity(pos);
-            if (te != null && te instanceof net.minecraft.inventory.IInventory) {
-                // Normalize for double chests
-                BlockPos normalizedPos = normalizeDoubleChestPosition(mc, pos);
-                lastLookedAtContainer = normalizedPos;
-                lastLookupTime = currentTime;
-                return normalizedPos;
+            if (te != null) {
+                // Check for IInventory (vanilla containers) or IItemHandler capability (modern modded containers)
+                if (te instanceof net.minecraft.inventory.IInventory || te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+                    // Normalize for double chests
+                    BlockPos normalizedPos = normalizeDoubleChestPosition(mc, pos);
+                    lastLookedAtContainer = normalizedPos;
+                    lastLookupTime = currentTime;
+                    return normalizedPos;
+                }
             }
         }
 
@@ -141,13 +160,26 @@ public class GuiContainerSlotHighlight {
                 for (int z = -8; z <= 8; z++) {
                     BlockPos checkPos = playerPos.add(x, y, z);
                     TileEntity te = mc.world.getTileEntity(checkPos);
-                    if (te != null && te instanceof net.minecraft.inventory.IInventory) {
+                    if (te != null) {
+                        int teSlots = -1;
+
+                        // Get slot count for IInventory
+                        if (te instanceof net.minecraft.inventory.IInventory) {
+                            teSlots = ((net.minecraft.inventory.IInventory) te).getSizeInventory();
+                        }
+                        // Get slot count for IItemHandler capability
+                        else if (te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+                            net.minecraftforge.items.IItemHandler handler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+                            if (handler != null) {
+                                teSlots = handler.getSlots();
+                            }
+                        }
+
                         // Check if this could be the right container by comparing inventory sizes
-                        net.minecraft.inventory.IInventory inv = (net.minecraft.inventory.IInventory) te;
-                        if (guiContainer.inventorySlots != null) {
+                        if (teSlots > 0 && guiContainer.inventorySlots != null) {
                             int containerSlots = guiContainer.inventorySlots.inventorySlots.size();
                             // Container slots include player inventory, so check if it's reasonable
-                            if (containerSlots >= inv.getSizeInventory()) {
+                            if (containerSlots >= teSlots) {
                                 // Normalize for double chests
                                 BlockPos normalizedPos = normalizeDoubleChestPosition(mc, checkPos);
                                 lastLookedAtContainer = normalizedPos;
@@ -209,9 +241,106 @@ public class GuiContainerSlotHighlight {
     }
 
     /**
+     * Gets the actual handler index for a SlotItemHandler using reflection
+     */
+    private static int getSlotItemHandlerIndex(Slot slot) {
+        if (!(slot instanceof SlotItemHandler)) {
+            return slot.getSlotIndex(); // Fall back to regular slot index
+        }
+
+        try {
+            // Try to get the index using reflection
+            if (!slotItemHandlerIndexFieldInitialized) {
+                try {
+                    // Try direct field name first
+                    slotItemHandlerIndexField = SlotItemHandler.class.getDeclaredField("index");
+                    slotItemHandlerIndexField.setAccessible(true);
+                } catch (NoSuchFieldException e) {
+                    // Field not found, will use getSlotIndex() fallback
+                }
+                slotItemHandlerIndexFieldInitialized = true;
+            }
+
+            if (slotItemHandlerIndexField != null) {
+                return slotItemHandlerIndexField.getInt(slot);
+            }
+        } catch (Exception e) {
+            // Reflection failed, fall through to fallback
+        }
+
+        // Fallback: use getSlotIndex() which should work for most cases
+        return slot.getSlotIndex();
+    }
+
+    /**
+     * Builds a mapping from handler slot indices to GUI slot positions
+     * This handles cases where slots are wrapped (like FilteredSlot) and slotIndex doesn't match position
+     */
+    private static Map<Integer, Integer> buildHandlerToGuiSlotMapping(Container container, BlockPos containerPos) {
+        Map<Integer, Integer> mapping = new HashMap<>();
+
+        // Get the TileEntity at the container position
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null) {
+            return mapping;
+        }
+
+        TileEntity te = mc.world.getTileEntity(containerPos);
+        if (te == null) {
+            return mapping;
+        }
+
+        // Get the IItemHandler for this container
+        net.minecraftforge.items.IItemHandler targetHandler = null;
+        if (te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+            targetHandler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+        }
+
+        if (targetHandler == null) {
+            // No IItemHandler, use traditional slot index matching
+            return mapping;
+        }
+
+        // Build mapping by comparing items
+        for (int guiSlotPos = 0; guiSlotPos < container.inventorySlots.size(); guiSlotPos++) {
+            Slot slot = container.inventorySlots.get(guiSlotPos);
+
+            // Skip player inventory slots
+            if (slot.inventory instanceof net.minecraft.entity.player.InventoryPlayer) {
+                continue;
+            }
+
+            // For each handler slot, check if this GUI slot's item matches
+            for (int handlerIndex = 0; handlerIndex < targetHandler.getSlots(); handlerIndex++) {
+                ItemStack handlerStack = targetHandler.getStackInSlot(handlerIndex);
+                ItemStack guiStack = slot.getStack();
+
+                // Compare items (both empty, or same item in same position)
+                if (handlerStack.isEmpty() && guiStack.isEmpty()) {
+                    // Both empty - can't reliably match, skip
+                    continue;
+                }
+
+                if (!handlerStack.isEmpty() && !guiStack.isEmpty()) {
+                    // Both have items - check if they're the same
+                    if (ItemStack.areItemsEqual(handlerStack, guiStack) &&
+                        ItemStack.areItemStackTagsEqual(handlerStack, guiStack) &&
+                        handlerStack.getCount() == guiStack.getCount()) {
+                        // Found a match!
+                        mapping.put(handlerIndex, guiSlotPos);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return mapping;
+    }
+
+    /**
      * Renders glowing overlay on specific slots
      */
-    private static void renderSlotHighlights(GuiContainer guiContainer, Set<Integer> slotsToHighlight) {
+    private static void renderSlotHighlights(GuiContainer guiContainer, BlockPos containerPos, Set<Integer> slotsToHighlight) {
         Container container = guiContainer.inventorySlots;
 
         // Calculate GUI coordinates
@@ -234,23 +363,73 @@ public class GuiContainerSlotHighlight {
         float pulse = (float) Math.sin(time * Math.PI * 2) * 0.5f + 0.5f; // Normalize to 0-1
         float pulseAlpha = 0.3f + pulse * 0.35f; // Range: 0.3 to 0.65 (more prominent)
 
-        for (Slot slot : container.inventorySlots) {
-            // Only highlight slots that belong to the container (not player inventory)
-            // Player inventory slots typically start after container slots
-            if (slotsToHighlight.contains(slot.slotNumber)) {
-                int slotX = guiLeft + slot.xPos;
-                int slotY = guiTop + slot.yPos;
+        // Throttle debug logging to prevent spam (only log every 2 seconds OR when container changes)
+        long currentTime = System.currentTimeMillis();
+        String containerClass = container.getClass().getSimpleName();
+        boolean shouldLog = ModConfig.debugMode &&
+            (currentTime - lastDebugLogTime > DEBUG_LOG_COOLDOWN_MS ||
+             !containerClass.equals(lastLoggedContainerClass));
 
-                // Draw outer glow (larger, softer)
-                drawGlowEffect(slotX, slotY, 16, 16, r, g, b, pulseAlpha * 0.5f, 4);
+        // Build mapping from handler indices to GUI slot positions
+        // This handles modded containers where slot wrappers don't match handler indices
+        Map<Integer, Integer> handlerToGuiMapping = buildHandlerToGuiSlotMapping(container, containerPos);
 
-                // Draw bright border
-                drawGlowingBorder(slotX, slotY, 16, 16, r, g, b, pulseAlpha);
-
-                // Draw semi-transparent overlay with more opacity
-                drawRect(slotX, slotY, slotX + 16, slotY + 16,
-                    toColor(r, g, b, pulseAlpha * 0.4f));
+        // Convert handler indices to GUI slot positions
+        Set<Integer> guiSlotsToHighlight = new HashSet<>();
+        for (Integer handlerIndex : slotsToHighlight) {
+            if (handlerToGuiMapping.containsKey(handlerIndex)) {
+                // We have a mapping - use the GUI position
+                guiSlotsToHighlight.add(handlerToGuiMapping.get(handlerIndex));
+            } else {
+                // No mapping found - assume handler index = GUI position (works for vanilla containers)
+                guiSlotsToHighlight.add(handlerIndex);
             }
+        }
+
+        if (shouldLog) {
+            FindNearbyItems.logger.info("=== Slot Highlighting Debug ===");
+            FindNearbyItems.logger.info("Container: " + containerClass);
+            FindNearbyItems.logger.info("Handler slots to highlight: " + slotsToHighlight);
+            FindNearbyItems.logger.info("GUI positions to highlight: " + guiSlotsToHighlight);
+            FindNearbyItems.logger.info("Handler->GUI mapping: " + handlerToGuiMapping);
+            FindNearbyItems.logger.info("Total slots in container: " + container.inventorySlots.size());
+            lastDebugLogTime = currentTime;
+            lastLoggedContainerClass = containerClass;
+        }
+
+        int highlightedCount = 0;
+        for (int guiSlotPos = 0; guiSlotPos < container.inventorySlots.size(); guiSlotPos++) {
+            Slot slot = container.inventorySlots.get(guiSlotPos);
+
+            // Only highlight slots that belong to the open container (exclude player inventory)
+            if (!(slot.inventory instanceof net.minecraft.entity.player.InventoryPlayer)) {
+                if (shouldLog && guiSlotPos < 20) { // Log first 20 slots to avoid spam
+                    FindNearbyItems.logger.info("  GUI slot " + guiSlotPos + ": type=" + slot.getClass().getSimpleName() +
+                        ", slotIndex=" + slot.getSlotIndex() + ", shouldHighlight=" + guiSlotsToHighlight.contains(guiSlotPos) +
+                        ", item=" + (!slot.getStack().isEmpty() ? slot.getStack().getDisplayName() : "empty"));
+                }
+
+                if (guiSlotsToHighlight.contains(guiSlotPos)) {
+                    highlightedCount++;
+                    int slotX = guiLeft + slot.xPos;
+                    int slotY = guiTop + slot.yPos;
+
+                    // Draw outer glow (larger, softer)
+                    drawGlowEffect(slotX, slotY, 16, 16, r, g, b, pulseAlpha * 0.5f, 4);
+
+                    // Draw bright border
+                    drawGlowingBorder(slotX, slotY, 16, 16, r, g, b, pulseAlpha);
+
+                    // Draw semi-transparent overlay with more opacity
+                    drawRect(slotX, slotY, slotX + 16, slotY + 16,
+                        toColor(r, g, b, pulseAlpha * 0.4f));
+                }
+            }
+        }
+
+        if (shouldLog) {
+            FindNearbyItems.logger.info("Highlighted " + highlightedCount + " slots");
+            FindNearbyItems.logger.info("===============================");
         }
 
         GlStateManager.enableDepth();

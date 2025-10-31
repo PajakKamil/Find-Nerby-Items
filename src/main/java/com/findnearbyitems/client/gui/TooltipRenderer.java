@@ -23,6 +23,11 @@ public final class TooltipRenderer {
         // Utility class - no instantiation
     }
 
+    // Debug logging throttle
+    private static long lastTooltipDebugLogTime = 0;
+    private static String lastLoggedItemName = "";
+    private static final long TOOLTIP_DEBUG_LOG_COOLDOWN_MS = 1000; // Log at most once per second per item
+
     /**
      * Draws a tooltip for an item showing its locations in containers.
      * Uses Forge's GuiUtils.drawHoveringText for proper screen boundary handling.
@@ -40,27 +45,33 @@ public final class TooltipRenderer {
                                        int mouseX, int mouseY, int screenWidth, int screenHeight,
                                        FontRenderer fontRenderer, Minecraft mc) {
         if (stack.isEmpty()) {
-            if (ModConfig.debugMode) {
-                FindNearbyItems.logger.info("[TooltipRenderer] Stack is empty, skipping tooltip");
-            }
             return;
         }
 
-        if (ModConfig.debugMode) {
+        // Throttle debug logging to prevent spam (only log once per second per item)
+        long currentTime = System.currentTimeMillis();
+        String itemName = stack.getDisplayName();
+        boolean shouldLog = ModConfig.debugMode &&
+            (currentTime - lastTooltipDebugLogTime > TOOLTIP_DEBUG_LOG_COOLDOWN_MS ||
+             !itemName.equals(lastLoggedItemName));
+
+        if (shouldLog) {
             FindNearbyItems.logger.info("========== TOOLTIP RENDER START ==========");
-            FindNearbyItems.logger.info("[TooltipRenderer] Rendering tooltip for: " + stack.getDisplayName());
+            FindNearbyItems.logger.info("[TooltipRenderer] Rendering tooltip for: " + itemName);
             FindNearbyItems.logger.info("[TooltipRenderer] Item: " + stack.getItem().getRegistryName());
             FindNearbyItems.logger.info("[TooltipRenderer] Item rarity: " + stack.getRarity());
             FindNearbyItems.logger.info("[TooltipRenderer] Stack size: " + stack.getCount());
             FindNearbyItems.logger.info("[TooltipRenderer] Has NBT: " + stack.hasTagCompound());
             FindNearbyItems.logger.info("[TooltipRenderer] Mouse position: (" + mouseX + ", " + mouseY + ")");
             FindNearbyItems.logger.info("[TooltipRenderer] Screen dimensions (params): " + screenWidth + "x" + screenHeight);
+            lastTooltipDebugLogTime = currentTime;
+            lastLoggedItemName = itemName;
         }
 
         // Build tooltip lines
-        List<String> tooltip = buildTooltipLines(stack, locations, mc);
+        List<String> tooltip = buildTooltipLines(stack, locations, mc, shouldLog);
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[TooltipRenderer] Built " + tooltip.size() + " tooltip lines:");
             for (int i = 0; i < tooltip.size(); i++) {
                 String line = tooltip.get(i);
@@ -91,14 +102,14 @@ public final class TooltipRenderer {
         int actualScreenWidth = scaledResolution.getScaledWidth();
         int actualScreenHeight = scaledResolution.getScaledHeight();
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[TooltipRenderer] Scaled resolution: " + actualScreenWidth + "x" + actualScreenHeight);
             FindNearbyItems.logger.info("[TooltipRenderer] Scale factor: " + scaledResolution.getScaleFactor());
             FindNearbyItems.logger.info("[TooltipRenderer] FontRenderer: " + fontRenderer.getClass().getName());
 
             // Use Forge's GuiUtils for better tooltip rendering with proper screen boundary handling
             FindNearbyItems.logger.info("[TooltipRenderer] Calling GuiUtils.drawHoveringText with:");
-            FindNearbyItems.logger.info("  - stack: " + stack.getDisplayName());
+            FindNearbyItems.logger.info("  - stack: " + itemName);
             FindNearbyItems.logger.info("  - tooltip lines: " + tooltip.size());
             FindNearbyItems.logger.info("  - mouseX: " + mouseX + ", mouseY: " + mouseY);
             FindNearbyItems.logger.info("  - screenWidth: " + actualScreenWidth + ", screenHeight: " + actualScreenHeight);
@@ -108,7 +119,7 @@ public final class TooltipRenderer {
 
         GuiUtils.drawHoveringText(stack, tooltip, mouseX, mouseY, actualScreenWidth, actualScreenHeight, -1, fontRenderer);
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[TooltipRenderer] GuiUtils.drawHoveringText completed");
             FindNearbyItems.logger.info("========== TOOLTIP RENDER END ==========");
         }
@@ -121,10 +132,11 @@ public final class TooltipRenderer {
      * @param stack The ItemStack to build tooltip for
      * @param locations List of locations where this item is found
      * @param mc Minecraft instance
+     * @param shouldLog Whether debug logging should occur (throttled in caller)
      * @return List of tooltip lines
      */
-    private static List<String> buildTooltipLines(ItemStack stack, List<ItemLocationData> locations, Minecraft mc) {
-        if (ModConfig.debugMode) {
+    private static List<String> buildTooltipLines(ItemStack stack, List<ItemLocationData> locations, Minecraft mc, boolean shouldLog) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[buildTooltipLines] Building tooltip for: " + stack.getDisplayName());
             FindNearbyItems.logger.info("[buildTooltipLines] Advanced tooltips: " + mc.gameSettings.advancedItemTooltips);
         }
@@ -135,7 +147,7 @@ public final class TooltipRenderer {
             net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED :
             net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[buildTooltipLines] Vanilla tooltip returned " + tooltip.size() + " lines:");
             for (int i = 0; i < tooltip.size(); i++) {
                 FindNearbyItems.logger.info("  Vanilla line " + i + ": \"" + tooltip.get(i) + "\"");
@@ -145,9 +157,9 @@ public final class TooltipRenderer {
         // Ensure first line preserves rarity color formatting
         if (!tooltip.isEmpty()) {
             String originalFirstLine = tooltip.get(0);
-            String coloredName = getColoredItemName(stack, mc);
+            String coloredName = getColoredItemName(stack, mc, shouldLog);
             tooltip.set(0, coloredName);
-            if (ModConfig.debugMode) {
+            if (shouldLog) {
                 FindNearbyItems.logger.info("[buildTooltipLines] Replaced first line:");
                 FindNearbyItems.logger.info("  Original: \"" + originalFirstLine + "\"");
                 FindNearbyItems.logger.info("  New:      \"" + coloredName + "\"");
@@ -157,18 +169,18 @@ public final class TooltipRenderer {
 
         // Add location information if available
         if (locations != null && !locations.isEmpty()) {
-            if (ModConfig.debugMode) {
+            if (shouldLog) {
                 int linesBefore = tooltip.size();
                 addLocationInfo(tooltip, locations);
                 FindNearbyItems.logger.info("[buildTooltipLines] Added " + (tooltip.size() - linesBefore) + " location info lines");
             } else {
                 addLocationInfo(tooltip, locations);
             }
-        } else if (ModConfig.debugMode) {
+        } else if (shouldLog) {
             FindNearbyItems.logger.info("[buildTooltipLines] No locations to add");
         }
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[buildTooltipLines] Final tooltip has " + tooltip.size() + " lines");
         }
         return tooltip;
@@ -265,15 +277,12 @@ public final class TooltipRenderer {
      * Gets the item name with rarity color codes included.
      * The first line of the tooltip contains the properly colored item name.
      */
-    private static String getColoredItemName(ItemStack stack, Minecraft mc) {
+    private static String getColoredItemName(ItemStack stack, Minecraft mc, boolean shouldLog) {
         if (stack.isEmpty()) {
-            if (ModConfig.debugMode) {
-                FindNearbyItems.logger.info("[getColoredItemName] Stack is empty, returning empty string");
-            }
             return "";
         }
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[getColoredItemName] Getting colored name for: " + stack.getDisplayName());
             FindNearbyItems.logger.info("[getColoredItemName] Item rarity: " + stack.getRarity());
             FindNearbyItems.logger.info("[getColoredItemName] Rarity formatting color: " + stack.getRarity().rarityColor);
@@ -286,20 +295,20 @@ public final class TooltipRenderer {
             net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
 
         if (tooltip.isEmpty()) {
-            if (ModConfig.debugMode) {
+            if (shouldLog) {
                 FindNearbyItems.logger.info("[getColoredItemName] Tooltip is empty, returning display name with rarity color");
             }
             return stack.getRarity().rarityColor + stack.getDisplayName();
         }
 
         String itemName = tooltip.get(0);
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[getColoredItemName] Vanilla tooltip line 0: \"" + itemName + "\"");
         }
 
         // Check if the name already starts with a color code
         boolean startsWithColor = itemName.length() >= 2 && itemName.charAt(0) == '§';
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[getColoredItemName] Starts with color code: " + startsWithColor);
         }
 
@@ -307,17 +316,17 @@ public final class TooltipRenderer {
         String coloredName;
         if (!startsWithColor) {
             coloredName = stack.getRarity().rarityColor + itemName;
-            if (ModConfig.debugMode) {
+            if (shouldLog) {
                 FindNearbyItems.logger.info("[getColoredItemName] Added rarity color prefix");
             }
         } else {
             coloredName = itemName;
-            if (ModConfig.debugMode) {
+            if (shouldLog) {
                 FindNearbyItems.logger.info("[getColoredItemName] Already has color code prefix");
             }
         }
 
-        if (ModConfig.debugMode) {
+        if (shouldLog) {
             FindNearbyItems.logger.info("[getColoredItemName] Returning: \"" + coloredName + "\"");
 
             // Check for color codes in final result

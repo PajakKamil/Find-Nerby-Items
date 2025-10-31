@@ -14,6 +14,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.IItemHandler;
 
 import java.util.*;
 
@@ -43,18 +45,18 @@ public class ContainerScanner {
     public static class ItemLocation {
         public final ItemStack stack;
         public final BlockPos pos;
-        public final IInventory inventory;
+        public final Object container; // Can be IInventory or IItemHandler
         public final int slot;
         public final String nestedPath; // Empty if not nested, otherwise contains path like "Slot 5 (Shulker Box)"
 
-        public ItemLocation(ItemStack stack, BlockPos pos, IInventory inventory, int slot) {
-            this(stack, pos, inventory, slot, "");
+        public ItemLocation(ItemStack stack, BlockPos pos, Object container, int slot) {
+            this(stack, pos, container, slot, "");
         }
 
-        public ItemLocation(ItemStack stack, BlockPos pos, IInventory inventory, int slot, String nestedPath) {
+        public ItemLocation(ItemStack stack, BlockPos pos, Object container, int slot, String nestedPath) {
             this.stack = stack;
             this.pos = pos;
-            this.inventory = inventory;
+            this.container = container;
             this.slot = slot;
             this.nestedPath = nestedPath != null ? nestedPath : "";
         }
@@ -135,6 +137,17 @@ public class ContainerScanner {
                         }
                         // Create immutable BlockPos for storage
                         scanInventory(inventory, mutablePos.toImmutable(), itemMap);
+                    } else if (te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+                        // Modern Forge-based containers (like Industrial Foregoing machines)
+                        IItemHandler handler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+                        if (handler != null) {
+                            containersFound++;
+                            if (ModConfig.debugMode) {
+                                FindNearbyItems.logger.info("Found IItemHandler container at " + mutablePos + ": " + te.getClass().getSimpleName() + " with " + handler.getSlots() + " slots");
+                            }
+                            // Create immutable BlockPos for storage
+                            scanItemHandler(handler, mutablePos.toImmutable(), itemMap);
+                        }
                     }
                 }
             }
@@ -156,6 +169,91 @@ public class ContainerScanner {
 
     private static void scanInventory(IInventory inventory, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap) {
         scanInventoryRecursive(inventory, pos, itemMap, "", 0);
+    }
+
+    private static void scanItemHandler(IItemHandler handler, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap) {
+        int itemsInContainer = 0;
+        int emptySlots = 0;
+
+        for (int i = 0; i < handler.getSlots(); i++) {
+            ItemStack stack = handler.getStackInSlot(i);
+
+            if (stack == null || stack.isEmpty()) {
+                emptySlots++;
+                if (ModConfig.debugMode && stack == null) {
+                    FindNearbyItems.logger.debug("  Slot " + i + ": null stack");
+                } else if (ModConfig.debugMode) {
+                    FindNearbyItems.logger.debug("  Slot " + i + ": empty stack");
+                }
+                continue;
+            }
+
+            itemsInContainer++;
+            if (ModConfig.debugMode) {
+                FindNearbyItems.logger.info("  Slot " + i + ": " + stack.getDisplayName() + " x" + stack.getCount());
+            }
+
+            // Find or create entry for this item type
+            ItemStack key = findSimilarStack(itemMap.keySet(), stack);
+
+            if (key == null) {
+                // Create new entry
+                key = stack.copy();
+                key.setCount(1);
+                itemMap.put(key, new ArrayList<>());
+                if (ModConfig.debugMode) {
+                    FindNearbyItems.logger.info("  Created new item type: " + key.getDisplayName());
+                }
+            }
+
+            itemMap.get(key).add(new ItemLocation(stack.copy(), pos, handler, i));
+
+            // Check if this item contains nested inventory (shulker box, backpack, etc.)
+            if (hasNestedInventory(stack)) {
+                List<ItemStack> nestedItems = extractNestedItems(stack);
+                if (!nestedItems.isEmpty()) {
+                    String nestedPath = "Slot " + i + " (" + stack.getDisplayName() + ")";
+
+                    if (ModConfig.debugMode) {
+                        FindNearbyItems.logger.info("    Found nested inventory in " + stack.getDisplayName() + " with " + nestedItems.size() + " items");
+                    }
+
+                    // Add nested items to the map
+                    for (int slot = 0; slot < nestedItems.size(); slot++) {
+                        ItemStack nestedStack = nestedItems.get(slot);
+                        if (nestedStack != null && !nestedStack.isEmpty()) {
+                            // Find or create entry for nested item
+                            ItemStack nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                            if (nestedKey == null) {
+                                nestedKey = nestedStack.copy();
+                                nestedKey.setCount(1);
+                                itemMap.put(nestedKey, new ArrayList<>());
+                            }
+
+                            String fullPath = nestedPath + " \u2192 Slot " + slot;
+                            itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, handler, i, fullPath));
+
+                            // Recursively check for further nesting (shulker in shulker)
+                            if (hasNestedInventory(nestedStack)) {
+                                // Create a pseudo-inventory from the nested items of this nested item
+                                List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                if (!deeperNested.isEmpty()) {
+                                    scanNestedItemList(deeperNested, pos, itemMap, fullPath, 1, handler);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ModConfig.debugMode) {
+            if (itemsInContainer > 0) {
+                FindNearbyItems.logger.info("  Found " + itemsInContainer + " items in this container");
+            } else {
+                FindNearbyItems.logger.info("  Container appears empty (items: " + itemsInContainer + ", empty slots: " + emptySlots + ")");
+            }
+        }
     }
 
     private static void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap, String parentPath, int depth) {
@@ -268,7 +366,7 @@ public class ContainerScanner {
      * Scans a list of nested items (used for recursive nesting like shulker in shulker)
      */
     private static void scanNestedItemList(List<ItemStack> items, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap,
-                                          String parentPath, int depth, IInventory originalInventory) {
+                                          String parentPath, int depth, Object originalContainer) {
         if (depth > 5) {
             return;
         }
@@ -284,13 +382,13 @@ public class ContainerScanner {
                 }
 
                 String fullPath = parentPath + " \u2192 Slot " + slot;
-                itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, originalInventory, -1, fullPath));
+                itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, originalContainer, -1, fullPath));
 
                 // Check for even deeper nesting
                 if (hasNestedInventory(nestedStack)) {
                     List<ItemStack> deeperNested = extractNestedItems(nestedStack);
                     if (!deeperNested.isEmpty()) {
-                        scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1, originalInventory);
+                        scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1, originalContainer);
                     }
                 }
             }

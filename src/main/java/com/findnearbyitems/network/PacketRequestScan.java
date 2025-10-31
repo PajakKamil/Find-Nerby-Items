@@ -14,6 +14,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
@@ -66,6 +68,15 @@ public class PacketRequestScan implements IMessage {
                             IInventory inventory = (IInventory) te;
                             // Pass world to scanInventory for double chest detection
                             scanInventoryWithWorld(inventory, pos, itemMap, world);
+                        } else if (te != null && te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+                            // Modern Forge-based containers (like Industrial Foregoing machines)
+                            IItemHandler handler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+                            if (handler != null) {
+                                if (ModConfig.debugMode) {
+                                    FindNearbyItems.logger.info("Server: Found IItemHandler container at " + pos + ": " + te.getClass().getSimpleName() + " with " + handler.getSlots() + " slots");
+                                }
+                                scanItemHandler(handler, pos, itemMap);
+                            }
                         }
                     }
                 }
@@ -88,6 +99,53 @@ public class PacketRequestScan implements IMessage {
 
         private void scanInventoryWithWorld(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, World world) {
             scanInventoryRecursive(inventory, pos, itemMap, "", 0, world);
+        }
+
+        private void scanItemHandler(IItemHandler handler, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap) {
+            for (int i = 0; i < handler.getSlots(); i++) {
+                ItemStack stack = handler.getStackInSlot(i);
+
+                if (!stack.isEmpty()) {
+                    ItemStackWrapper key = findSimilarStack(itemMap.keySet(), stack);
+
+                    if (key == null) {
+                        key = new ItemStackWrapper(stack);
+                        itemMap.put(key, new ArrayList<>());
+                    }
+
+                    itemMap.get(key).add(new ItemLocationData(stack.getCount(), pos, false, "", i));
+
+                    // Check for nested inventories (shulker boxes, etc.)
+                    if (hasNestedInventory(stack)) {
+                        List<ItemStack> nestedItems = extractNestedItems(stack);
+                        if (!nestedItems.isEmpty()) {
+                            String nestedPath = "Slot " + i + " (" + stack.getDisplayName() + ")";
+
+                            for (int slot = 0; slot < nestedItems.size(); slot++) {
+                                ItemStack nestedStack = nestedItems.get(slot);
+                                if (nestedStack != null && !nestedStack.isEmpty()) {
+                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                                    if (nestedKey == null) {
+                                        nestedKey = new ItemStackWrapper(nestedStack);
+                                        itemMap.put(nestedKey, new ArrayList<>());
+                                    }
+
+                                    String fullPath = nestedPath + " \u2192 Slot " + slot;
+                                    itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath, -1));
+
+                                    // Recursively check for further nesting
+                                    if (hasNestedInventory(nestedStack)) {
+                                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                        if (!deeperNested.isEmpty()) {
+                                            scanNestedItemList(deeperNested, pos, itemMap, fullPath, 1);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, String parentPath, int depth, World world) {
