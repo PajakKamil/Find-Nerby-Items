@@ -6,6 +6,8 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -210,6 +212,9 @@ public class ContainerHighlighter {
         double playerY = player.lastTickPosY + (player.posY - player.lastTickPosY) * event.getPartialTicks();
         double playerZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * event.getPartialTicks();
 
+        ICamera camera = new Frustum();
+        camera.setPosition(playerX, playerY, playerZ);
+
         GlStateManager.pushMatrix();
         GlStateManager.translate(-playerX, -playerY, -playerZ);
 
@@ -246,6 +251,11 @@ public class ContainerHighlighter {
                 pos.getX(), pos.getY(), pos.getZ(),
                 pos.getX() + 1, pos.getY() + 1, pos.getZ() + 1
             ).grow(0.002);
+
+            // Frustum culling: skip boxes not in view
+            if (!camera.isBoundingBoxInFrustum(box)) {
+                continue;
+            }
 
             // Draw filled box
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
@@ -285,6 +295,12 @@ public class ContainerHighlighter {
             double textX = pos.getX() + 0.5;
             double textY = pos.getY() + 1.3;
             double textZ = pos.getZ() + 0.5;
+
+            // Frustum culling for labels as well (small box around text position)
+            AxisAlignedBB labelBox = new AxisAlignedBB(textX - 0.5, textY - 0.5, textZ - 0.5, textX + 0.5, textY + 0.5, textZ + 0.5);
+            if (!camera.isBoundingBoxInFrustum(labelBox)) {
+                continue;
+            }
 
             GlStateManager.pushMatrix();
             GlStateManager.translate(textX, textY, textZ);

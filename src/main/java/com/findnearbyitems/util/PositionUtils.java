@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
 /**
  * Utility class for position-related operations, particularly for handling
@@ -70,13 +71,56 @@ public final class PositionUtils {
     }
 
     /**
-     * Overload that uses the default Minecraft instance.
+     * Overload that uses the default Minecraft instance (client-side).
      *
      * @param pos The position to normalize
      * @return The normalized position
      */
     public static BlockPos normalizeDoubleChestPosition(BlockPos pos) {
-        return normalizeDoubleChestPosition(pos, null);
+        return normalizeDoubleChestPosition(pos, Minecraft.getMinecraft());
+    }
+
+    /**
+     * Server-side overload that uses World directly (for packet handlers).
+     *
+     * @param pos The position to normalize
+     * @param world The world instance
+     * @return The normalized position
+     */
+    public static BlockPos normalizeDoubleChestPosition(BlockPos pos, World world) {
+        if (world == null) {
+            return pos;
+        }
+
+        TileEntity te = world.getTileEntity(pos);
+        if (!(te instanceof TileEntityChest)) {
+            return pos;
+        }
+
+        // Check all four adjacent positions for another chest
+        BlockPos[] adjacentPositions = {
+            pos.north(),  // -Z
+            pos.south(),  // +Z
+            pos.west(),   // -X
+            pos.east()    // +X
+        };
+
+        BlockPos minPos = pos;
+        long minKey = getPositionKey(pos);
+
+        for (BlockPos adjacentPos : adjacentPositions) {
+            TileEntity adjacentTe = world.getTileEntity(adjacentPos);
+            if (adjacentTe instanceof TileEntityChest) {
+                // Found adjacent chest - use consistent ordering
+                long adjKey = getPositionKey(adjacentPos);
+                if (adjKey < minKey) {
+                    minPos = adjacentPos;
+                    minKey = adjKey;
+                }
+            }
+        }
+
+        return minPos;
     }
 
     /**
@@ -99,10 +143,10 @@ public final class PositionUtils {
     public static long getPositionKey(BlockPos pos) {
         // Combine X, Y, Z into a single sortable long
         // Y is least significant since double chests are always on same Y level
-        long x = (long)(pos.getX() & 0x3FFFFFF);
-        long z = (long)(pos.getZ() & 0x3FFFFFF);
-        long y = (long)(pos.getY() & 0xFFF);
-        return (x << 38) | (z << 12) | y;
+        long x = (long)(pos.getX() & ScanConstants.POSITION_XZ_MASK);
+        long z = (long)(pos.getZ() & ScanConstants.POSITION_XZ_MASK);
+        long y = (long)(pos.getY() & ScanConstants.POSITION_Y_MASK);
+        return (x << ScanConstants.POSITION_X_SHIFT) | (z << ScanConstants.POSITION_Z_SHIFT) | y;
     }
 
     /**

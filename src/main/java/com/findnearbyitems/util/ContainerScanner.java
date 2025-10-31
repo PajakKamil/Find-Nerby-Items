@@ -2,45 +2,18 @@ package com.findnearbyitems.util;
 
 import com.findnearbyitems.FindNearbyItems;
 import com.findnearbyitems.config.ModConfig;
-import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 
 import java.util.*;
 
 public class ContainerScanner {
-
-    // Cache of shulker box blocks for O(1) lookup
-    private static final Set<Block> SHULKER_BOXES = new HashSet<>();
-    static {
-        SHULKER_BOXES.add(Blocks.WHITE_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.ORANGE_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.MAGENTA_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.LIGHT_BLUE_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.YELLOW_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.LIME_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.PINK_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.GRAY_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.SILVER_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.CYAN_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.PURPLE_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.BLUE_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.BROWN_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.GREEN_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.RED_SHULKER_BOX);
-        SHULKER_BOXES.add(Blocks.BLACK_SHULKER_BOX);
-    }
 
     public static class ItemLocation {
         public final ItemStack stack;
@@ -194,7 +167,7 @@ public class ContainerScanner {
             }
 
             // Find or create entry for this item type
-            ItemStack key = findSimilarStack(itemMap.keySet(), stack);
+            ItemStack key = findSimilarStack(itemMap, stack);
 
             if (key == null) {
                 // Create new entry
@@ -209,8 +182,8 @@ public class ContainerScanner {
             itemMap.get(key).add(new ItemLocation(stack.copy(), pos, handler, i));
 
             // Check if this item contains nested inventory (shulker box, backpack, etc.)
-            if (hasNestedInventory(stack)) {
-                List<ItemStack> nestedItems = extractNestedItems(stack);
+            if (NestedInventoryUtils.hasNestedInventory(stack)) {
+                List<ItemStack> nestedItems = NestedInventoryUtils.extractNestedItems(stack);
                 if (!nestedItems.isEmpty()) {
                     String nestedPath = "Slot " + i + " (" + stack.getDisplayName() + ")";
 
@@ -223,7 +196,7 @@ public class ContainerScanner {
                         ItemStack nestedStack = nestedItems.get(slot);
                         if (nestedStack != null && !nestedStack.isEmpty()) {
                             // Find or create entry for nested item
-                            ItemStack nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                            ItemStack nestedKey = findSimilarStack(itemMap, nestedStack);
                             if (nestedKey == null) {
                                 nestedKey = nestedStack.copy();
                                 nestedKey.setCount(1);
@@ -234,9 +207,9 @@ public class ContainerScanner {
                             itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, handler, i, fullPath));
 
                             // Recursively check for further nesting (shulker in shulker)
-                            if (hasNestedInventory(nestedStack)) {
+                            if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
                                 // Create a pseudo-inventory from the nested items of this nested item
-                                List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                                 if (!deeperNested.isEmpty()) {
                                     scanNestedItemList(deeperNested, pos, itemMap, fullPath, 1, handler);
                                 }
@@ -257,8 +230,8 @@ public class ContainerScanner {
     }
 
     private static void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap, String parentPath, int depth) {
-        // Prevent infinite recursion (max 5 levels of nesting)
-        if (depth > 5) {
+        // Prevent infinite recursion
+        if (depth > ScanConstants.MAX_NESTING_DEPTH) {
             if (ModConfig.debugMode) {
                 FindNearbyItems.logger.warn("  Max nesting depth reached, skipping further nesting");
             }
@@ -294,7 +267,7 @@ public class ContainerScanner {
             }
 
             // Find or create entry for this item type
-            ItemStack key = findSimilarStack(itemMap.keySet(), stack);
+            ItemStack key = findSimilarStack(itemMap, stack);
 
             if (key == null) {
                 // Create new entry
@@ -309,8 +282,8 @@ public class ContainerScanner {
             itemMap.get(key).add(new ItemLocation(stack.copy(), pos, inventory, i, parentPath));
 
             // Check if this item contains nested inventory (shulker box, backpack, etc.)
-            if (hasNestedInventory(stack)) {
-                List<ItemStack> nestedItems = extractNestedItems(stack);
+            if (NestedInventoryUtils.hasNestedInventory(stack)) {
+                List<ItemStack> nestedItems = NestedInventoryUtils.extractNestedItems(stack);
                 if (!nestedItems.isEmpty()) {
                     String nestedPath = parentPath.isEmpty()
                         ? "Slot " + i + " (" + stack.getDisplayName() + ")"
@@ -329,7 +302,7 @@ public class ContainerScanner {
                         ItemStack nestedStack = nestedItems.get(slot);
                         if (nestedStack != null && !nestedStack.isEmpty()) {
                             // Find or create entry for nested item
-                            ItemStack nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                            ItemStack nestedKey = findSimilarStack(itemMap, nestedStack);
                             if (nestedKey == null) {
                                 nestedKey = nestedStack.copy();
                                 nestedKey.setCount(1);
@@ -340,9 +313,9 @@ public class ContainerScanner {
                             itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, inventory, i, fullPath));
 
                             // Recursively check for further nesting (shulker in shulker)
-                            if (hasNestedInventory(nestedStack)) {
+                            if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
                                 // Create a pseudo-inventory from the nested items of this nested item
-                                List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                                 if (!deeperNested.isEmpty()) {
                                     scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1, inventory);
                                 }
@@ -367,14 +340,14 @@ public class ContainerScanner {
      */
     private static void scanNestedItemList(List<ItemStack> items, BlockPos pos, Map<ItemStack, List<ItemLocation>> itemMap,
                                           String parentPath, int depth, Object originalContainer) {
-        if (depth > 5) {
+        if (depth > ScanConstants.MAX_NESTING_DEPTH) {
             return;
         }
 
         for (int slot = 0; slot < items.size(); slot++) {
             ItemStack nestedStack = items.get(slot);
             if (nestedStack != null && !nestedStack.isEmpty()) {
-                ItemStack nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                ItemStack nestedKey = findSimilarStack(itemMap, nestedStack);
                 if (nestedKey == null) {
                     nestedKey = nestedStack.copy();
                     nestedKey.setCount(1);
@@ -385,8 +358,8 @@ public class ContainerScanner {
                 itemMap.get(nestedKey).add(new ItemLocation(nestedStack.copy(), pos, originalContainer, -1, fullPath));
 
                 // Check for even deeper nesting
-                if (hasNestedInventory(nestedStack)) {
-                    List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                    List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                     if (!deeperNested.isEmpty()) {
                         scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1, originalContainer);
                     }
@@ -396,103 +369,24 @@ public class ContainerScanner {
     }
 
     /**
-     * Checks if an item contains a nested inventory (shulker box, backpack, etc.)
+     * Finds an existing ItemStack key that matches the target ItemStack.
+     * Optimized to use HashMap containsKey for better performance.
+     *
+     * @param itemMap The map to search in
+     * @param target The ItemStack to find a match for
+     * @return The existing ItemStack key, or null if not found
      */
-    private static boolean hasNestedInventory(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
+    private static ItemStack findSimilarStack(Map<ItemStack, List<ItemLocation>> itemMap, ItemStack target) {
+        // Try direct lookup first - this works if exact ItemStack object exists
+        if (itemMap.containsKey(target)) {
+            return target;
         }
 
-        // Check for shulker boxes using HashSet for O(1) lookup
-        Block block = Block.getBlockFromItem(stack.getItem());
-        if (SHULKER_BOXES.contains(block)) {
-            return true;
-        }
-
-        // Check NBT for common backpack/storage patterns
-        if (!stack.hasTagCompound()) {
-            return false;
-        }
-
-        NBTTagCompound nbt = stack.getTagCompound();
-
-        // Check for BlockEntityTag (used by shulker boxes)
-        if (nbt.hasKey("BlockEntityTag", Constants.NBT.TAG_COMPOUND)) {
-            NBTTagCompound blockTag = nbt.getCompoundTag("BlockEntityTag");
-            if (blockTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                return true;
-            }
-        }
-
-        // Check for common backpack mod patterns
-        // Many backpack mods store items under "Items" or "Inventory"
-        if (nbt.hasKey("Items", Constants.NBT.TAG_LIST) || nbt.hasKey("Inventory", Constants.NBT.TAG_LIST)) {
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Extracts items from a nested inventory (shulker box, backpack, etc.)
-     * Returns a list of ItemStacks (may contain nulls/empties)
-     */
-    private static List<ItemStack> extractNestedItems(ItemStack stack) {
-        List<ItemStack> items = new ArrayList<>();
-
-        if (!stack.hasTagCompound()) {
-            return items;
-        }
-
-        NBTTagCompound nbt = stack.getTagCompound();
-        NBTTagList itemList = null;
-
-        // Try BlockEntityTag first (shulker boxes)
-        if (nbt.hasKey("BlockEntityTag", Constants.NBT.TAG_COMPOUND)) {
-            NBTTagCompound blockTag = nbt.getCompoundTag("BlockEntityTag");
-            if (blockTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                itemList = blockTag.getTagList("Items", Constants.NBT.TAG_COMPOUND);
-            }
-        }
-        // Try direct Items tag (some backpack mods)
-        else if (nbt.hasKey("Items", Constants.NBT.TAG_LIST)) {
-            itemList = nbt.getTagList("Items", Constants.NBT.TAG_COMPOUND);
-        }
-        // Try Inventory tag (other backpack mods)
-        else if (nbt.hasKey("Inventory", Constants.NBT.TAG_LIST)) {
-            itemList = nbt.getTagList("Inventory", Constants.NBT.TAG_COMPOUND);
-        }
-
-        if (itemList != null) {
-            // Parse the NBT item list
-            // Most storage uses slot-based storage with "Slot" byte tag
-            int maxSlot = 0;
-            Map<Integer, ItemStack> slottedItems = new HashMap<>();
-
-            for (int i = 0; i < itemList.tagCount(); i++) {
-                NBTTagCompound itemTag = itemList.getCompoundTagAt(i);
-                ItemStack itemStack = new ItemStack(itemTag);
-
-                if (!itemStack.isEmpty()) {
-                    int slot = itemTag.getByte("Slot") & 255; // Convert to unsigned
-                    slottedItems.put(slot, itemStack);
-                    maxSlot = Math.max(maxSlot, slot);
-                }
-            }
-
-            // Create a list with proper slot ordering
-            for (int i = 0; i <= maxSlot; i++) {
-                items.add(slottedItems.getOrDefault(i, ItemStack.EMPTY));
-            }
-        }
-
-        return items;
-    }
-
-    private static ItemStack findSimilarStack(Set<ItemStack> stacks, ItemStack target) {
-        for (ItemStack stack : stacks) {
-            if (areItemsEqual(stack, target)) {
-                return stack;
+        // Fallback: iterate through keys to find one that matches
+        // This is still needed because ItemStack doesn't override hashCode/equals properly
+        for (ItemStack key : itemMap.keySet()) {
+            if (areItemsEqual(key, target)) {
+                return key;
             }
         }
         return null;

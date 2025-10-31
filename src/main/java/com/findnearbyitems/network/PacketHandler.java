@@ -13,7 +13,7 @@ public class PacketHandler {
     public static void init() {
         // Client to Server packets
         INSTANCE.registerMessage(PacketRequestScan.Handler.class, PacketRequestScan.class, packetId++, Side.SERVER);
-        INSTANCE.registerMessage(PacketHighlightContainer.Handler.class, PacketHighlightContainer.class, packetId++, Side.SERVER);
+        // PacketHighlightContainer removed - highlighting is entirely client-side, no server communication needed
 
         // Server to Client packets
         INSTANCE.registerMessage(PacketScanResult.Handler.class, PacketScanResult.class, packetId++, Side.CLIENT);

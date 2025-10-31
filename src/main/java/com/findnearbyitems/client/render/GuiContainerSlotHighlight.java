@@ -1,6 +1,8 @@
 package com.findnearbyitems.client.render;
 
 import com.findnearbyitems.config.ModConfig;
+import com.findnearbyitems.util.PositionUtils;
+import com.findnearbyitems.util.ScanConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import com.findnearbyitems.FindNearbyItems;
@@ -19,10 +21,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Highlights specific slots in container GUIs when the container is marked as highlighted
@@ -41,7 +40,52 @@ public class GuiContainerSlotHighlight {
     // Debug logging throttle
     private static long lastDebugLogTime = 0;
     private static String lastLoggedContainerClass = "";
-    private static final long DEBUG_LOG_COOLDOWN_MS = 2000; // Log at most once every 2 seconds
+    private static final long DEBUG_LOG_COOLDOWN_MS = ScanConstants.SLOT_HIGHLIGHT_DEBUG_LOG_COOLDOWN_MS;
+
+    // Cache mapping from handler slot indices to GUI slot positions while a container GUI is open
+    private static final long MAPPING_CACHE_TTL_MS = ScanConstants.SLOT_MAPPING_CACHE_TTL_MS;
+    private static final int MAX_CACHE_SIZE = 50; // Maximum number of cached mappings (prevents memory leak)
+    private static final Map<CacheKey, CachedMapping> mappingCache = new LinkedHashMap<CacheKey, CachedMapping>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<CacheKey, CachedMapping> eldest) {
+            return size() > MAX_CACHE_SIZE;
+        }
+    };
+
+    private static class CacheKey {
+        final BlockPos pos;
+        final String guiClass;
+        CacheKey(BlockPos pos, String guiClass) {
+            this.pos = pos;
+            this.guiClass = guiClass;
+        }
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof CacheKey)) return false;
+            CacheKey that = (CacheKey) o;
+            return pos.equals(that.pos) && guiClass.equals(that.guiClass);
+        }
+        @Override
+        public int hashCode() {
+            int result = pos.hashCode();
+            result = 31 * result + guiClass.hashCode();
+            return result;
+        }
+        @Override
+        public String toString() {
+            return guiClass + "@" + pos;
+        }
+    }
+
+    private static class CachedMapping {
+        final Map<Integer, Integer> mapping;
+        final long timestamp;
+        CachedMapping(Map<Integer, Integer> mapping, long timestamp) {
+            this.mapping = mapping;
+            this.timestamp = timestamp;
+        }
+    }
 
     @SubscribeEvent
     public static void onGuiRenderPost(GuiScreenEvent.DrawScreenEvent.Post event) {
@@ -130,9 +174,9 @@ public class GuiContainerSlotHighlight {
             return BlockPos.ORIGIN;
         }
 
-        // Use cached position if we just looked at it (within 500ms)
+        // Use cached position if we just looked at it
         long currentTime = System.currentTimeMillis();
-        if (lastLookedAtContainer != null && (currentTime - lastLookupTime) < 500) {
+        if (lastLookedAtContainer != null && (currentTime - lastLookupTime) < ScanConstants.CONTAINER_POSITION_CACHE_TTL_MS) {
             return lastLookedAtContainer;
         }
 
@@ -145,7 +189,7 @@ public class GuiContainerSlotHighlight {
                 // Check for IInventory (vanilla containers) or IItemHandler capability (modern modded containers)
                 if (te instanceof net.minecraft.inventory.IInventory || te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
                     // Normalize for double chests
-                    BlockPos normalizedPos = normalizeDoubleChestPosition(mc, pos);
+                    BlockPos normalizedPos = PositionUtils.normalizeDoubleChestPosition(pos, mc);
                     lastLookedAtContainer = normalizedPos;
                     lastLookupTime = currentTime;
                     return normalizedPos;
@@ -181,7 +225,7 @@ public class GuiContainerSlotHighlight {
                             // Container slots include player inventory, so check if it's reasonable
                             if (containerSlots >= teSlots) {
                                 // Normalize for double chests
-                                BlockPos normalizedPos = normalizeDoubleChestPosition(mc, checkPos);
+                                BlockPos normalizedPos = PositionUtils.normalizeDoubleChestPosition(checkPos, mc);
                                 lastLookedAtContainer = normalizedPos;
                                 lastLookupTime = currentTime;
                                 return normalizedPos;
@@ -193,51 +237,6 @@ public class GuiContainerSlotHighlight {
         }
 
         return null;
-    }
-
-    /**
-     * Normalizes double chest positions so both halves map to the same position
-     */
-    private static BlockPos normalizeDoubleChestPosition(Minecraft mc, BlockPos pos) {
-        TileEntity te = mc.world.getTileEntity(pos);
-        if (!(te instanceof net.minecraft.tileentity.TileEntityChest)) {
-            return pos;
-        }
-
-        // Check all four adjacent positions for another chest
-        BlockPos[] adjacentPositions = {
-            pos.north(),  // -Z
-            pos.south(),  // +Z
-            pos.west(),   // -X
-            pos.east()    // +X
-        };
-
-        BlockPos minPos = pos;
-        long minKey = getPositionKey(pos);
-
-        for (BlockPos adjacentPos : adjacentPositions) {
-            TileEntity adjacentTe = mc.world.getTileEntity(adjacentPos);
-            if (adjacentTe instanceof net.minecraft.tileentity.TileEntityChest) {
-                // Found adjacent chest - use consistent ordering
-                long adjKey = getPositionKey(adjacentPos);
-                if (adjKey < minKey) {
-                    minPos = adjacentPos;
-                    minKey = adjKey;
-                }
-            }
-        }
-
-        return minPos;
-    }
-
-    /**
-     * Creates a unique sorting key for BlockPos to ensure consistent ordering
-     */
-    private static long getPositionKey(BlockPos pos) {
-        long x = (long)(pos.getX() & 0x3FFFFFF);
-        long z = (long)(pos.getZ() & 0x3FFFFFF);
-        long y = (long)(pos.getY() & 0xFFF);
-        return (x << 38) | (z << 12) | y;
     }
 
     /**
@@ -274,34 +273,13 @@ public class GuiContainerSlotHighlight {
 
     /**
      * Builds a mapping from handler slot indices to GUI slot positions
-     * This handles cases where slots are wrapped (like FilteredSlot) and slotIndex doesn't match position
+     * For most containers, slot.getSlotIndex() directly corresponds to the handler index
      */
     private static Map<Integer, Integer> buildHandlerToGuiSlotMapping(Container container, BlockPos containerPos) {
         Map<Integer, Integer> mapping = new HashMap<>();
 
-        // Get the TileEntity at the container position
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null) {
-            return mapping;
-        }
-
-        TileEntity te = mc.world.getTileEntity(containerPos);
-        if (te == null) {
-            return mapping;
-        }
-
-        // Get the IItemHandler for this container
-        net.minecraftforge.items.IItemHandler targetHandler = null;
-        if (te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
-            targetHandler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-        }
-
-        if (targetHandler == null) {
-            // No IItemHandler, use traditional slot index matching
-            return mapping;
-        }
-
-        // Build mapping by comparing items
+        // Build mapping using slot indices directly
+        // For non-player-inventory slots, slot.getSlotIndex() is the handler index
         for (int guiSlotPos = 0; guiSlotPos < container.inventorySlots.size(); guiSlotPos++) {
             Slot slot = container.inventorySlots.get(guiSlotPos);
 
@@ -310,28 +288,9 @@ public class GuiContainerSlotHighlight {
                 continue;
             }
 
-            // For each handler slot, check if this GUI slot's item matches
-            for (int handlerIndex = 0; handlerIndex < targetHandler.getSlots(); handlerIndex++) {
-                ItemStack handlerStack = targetHandler.getStackInSlot(handlerIndex);
-                ItemStack guiStack = slot.getStack();
-
-                // Compare items (both empty, or same item in same position)
-                if (handlerStack.isEmpty() && guiStack.isEmpty()) {
-                    // Both empty - can't reliably match, skip
-                    continue;
-                }
-
-                if (!handlerStack.isEmpty() && !guiStack.isEmpty()) {
-                    // Both have items - check if they're the same
-                    if (ItemStack.areItemsEqual(handlerStack, guiStack) &&
-                        ItemStack.areItemStackTagsEqual(handlerStack, guiStack) &&
-                        handlerStack.getCount() == guiStack.getCount()) {
-                        // Found a match!
-                        mapping.put(handlerIndex, guiSlotPos);
-                        break;
-                    }
-                }
-            }
+            // For container slots, slotIndex is the handler index
+            int handlerIndex = slot.getSlotIndex();
+            mapping.put(handlerIndex, guiSlotPos);
         }
 
         return mapping;
@@ -370,9 +329,17 @@ public class GuiContainerSlotHighlight {
             (currentTime - lastDebugLogTime > DEBUG_LOG_COOLDOWN_MS ||
              !containerClass.equals(lastLoggedContainerClass));
 
-        // Build mapping from handler indices to GUI slot positions
-        // This handles modded containers where slot wrappers don't match handler indices
-        Map<Integer, Integer> handlerToGuiMapping = buildHandlerToGuiSlotMapping(container, containerPos);
+        // Build or retrieve mapping from handler indices to GUI slot positions (cached for short TTL)
+        CacheKey cacheKey = new CacheKey(containerPos, guiContainer.getClass().getName());
+        long now = System.currentTimeMillis();
+        Map<Integer, Integer> handlerToGuiMapping;
+        CachedMapping cached = mappingCache.get(cacheKey);
+        if (cached != null && (now - cached.timestamp) <= MAPPING_CACHE_TTL_MS) {
+            handlerToGuiMapping = cached.mapping;
+        } else {
+            handlerToGuiMapping = buildHandlerToGuiSlotMapping(container, containerPos);
+            mappingCache.put(cacheKey, new CachedMapping(handlerToGuiMapping, now));
+        }
 
         // Convert handler indices to GUI slot positions
         Set<Integer> guiSlotsToHighlight = new HashSet<>();
@@ -552,6 +519,9 @@ public class GuiContainerSlotHighlight {
         // Always clear cache when GUI changes to force re-detection for the new GUI
         // This prevents using stale position data from a previously opened container
         lastLookedAtContainer = null;
+
+        // Clear mapping cache on any GUI change to avoid stale slot mappings
+        mappingCache.clear();
 
         if (event.getGui() == null || !(event.getGui() instanceof GuiContainer)) {
             // Unfreeze and extend all timers when closing any container

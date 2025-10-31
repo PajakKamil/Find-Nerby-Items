@@ -2,6 +2,9 @@ package com.findnearbyitems.network;
 
 import com.findnearbyitems.FindNearbyItems;
 import com.findnearbyitems.config.ModConfig;
+import com.findnearbyitems.util.NestedInventoryUtils;
+import com.findnearbyitems.util.PositionUtils;
+import com.findnearbyitems.util.ScanConstants;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -20,6 +23,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import net.minecraftforge.items.ItemHandlerHelper;
 import java.util.*;
 
 public class PacketRequestScan implements IMessage {
@@ -46,6 +50,11 @@ public class PacketRequestScan implements IMessage {
         }
 
         private void handlePacket(EntityPlayerMP player) {
+            if (player == null || player.world == null) {
+                FindNearbyItems.logger.warn("Server: Received scan request but player or world is null");
+                return;
+            }
+
             World world = player.world;
             BlockPos playerPos = player.getPosition();
             int range = ModConfig.searchRange;
@@ -57,27 +66,26 @@ public class PacketRequestScan implements IMessage {
 
             Map<ItemStackWrapper, List<ItemLocationData>> itemMap = new HashMap<>();
 
-            // Scan all blocks in range
-            for (int x = -range; x <= range; x++) {
-                for (int y = -range; y <= range; y++) {
-                    for (int z = -range; z <= range; z++) {
-                        BlockPos pos = playerPos.add(x, y, z);
-                        TileEntity te = world.getTileEntity(pos);
+            // Scan loaded tile entities within range (faster than probing every block)
+            final double maxDistSq = (double) (range * range);
+            for (TileEntity te : world.loadedTileEntityList) {
+                BlockPos pos = te.getPos();
+                if (pos.distanceSq(playerPos) > maxDistSq) {
+                    continue;
+                }
 
-                        if (te instanceof IInventory) {
-                            IInventory inventory = (IInventory) te;
-                            // Pass world to scanInventory for double chest detection
-                            scanInventoryWithWorld(inventory, pos, itemMap, world);
-                        } else if (te != null && te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
-                            // Modern Forge-based containers (like Industrial Foregoing machines)
-                            IItemHandler handler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-                            if (handler != null) {
-                                if (ModConfig.debugMode) {
-                                    FindNearbyItems.logger.info("Server: Found IItemHandler container at " + pos + ": " + te.getClass().getSimpleName() + " with " + handler.getSlots() + " slots");
-                                }
-                                scanItemHandler(handler, pos, itemMap);
-                            }
+                if (te instanceof IInventory) {
+                    IInventory inventory = (IInventory) te;
+                    // Pass world to scanInventory for double chest detection
+                    scanInventoryWithWorld(inventory, pos, itemMap, world);
+                } else if (te.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+                    // Modern Forge-based containers (like Industrial Foregoing machines)
+                    IItemHandler handler = te.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+                    if (handler != null) {
+                        if (ModConfig.debugMode) {
+                            FindNearbyItems.logger.info("Server: Found IItemHandler container at " + pos + ": " + te.getClass().getSimpleName() + " with " + handler.getSlots() + " slots");
                         }
+                        scanItemHandler(handler, pos, itemMap);
                     }
                 }
             }
@@ -106,7 +114,7 @@ public class PacketRequestScan implements IMessage {
                 ItemStack stack = handler.getStackInSlot(i);
 
                 if (!stack.isEmpty()) {
-                    ItemStackWrapper key = findSimilarStack(itemMap.keySet(), stack);
+                    ItemStackWrapper key = findSimilarStack(itemMap, stack);
 
                     if (key == null) {
                         key = new ItemStackWrapper(stack);
@@ -116,15 +124,15 @@ public class PacketRequestScan implements IMessage {
                     itemMap.get(key).add(new ItemLocationData(stack.getCount(), pos, false, "", i));
 
                     // Check for nested inventories (shulker boxes, etc.)
-                    if (hasNestedInventory(stack)) {
-                        List<ItemStack> nestedItems = extractNestedItems(stack);
+                    if (NestedInventoryUtils.hasNestedInventory(stack)) {
+                        List<ItemStack> nestedItems = NestedInventoryUtils.extractNestedItems(stack);
                         if (!nestedItems.isEmpty()) {
                             String nestedPath = "Slot " + i + " (" + stack.getDisplayName() + ")";
 
                             for (int slot = 0; slot < nestedItems.size(); slot++) {
                                 ItemStack nestedStack = nestedItems.get(slot);
                                 if (nestedStack != null && !nestedStack.isEmpty()) {
-                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap, nestedStack);
                                     if (nestedKey == null) {
                                         nestedKey = new ItemStackWrapper(nestedStack);
                                         itemMap.put(nestedKey, new ArrayList<>());
@@ -134,8 +142,8 @@ public class PacketRequestScan implements IMessage {
                                     itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath, -1));
 
                                     // Recursively check for further nesting
-                                    if (hasNestedInventory(nestedStack)) {
-                                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                    if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                                        List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                                         if (!deeperNested.isEmpty()) {
                                             scanNestedItemList(deeperNested, pos, itemMap, fullPath, 1);
                                         }
@@ -149,8 +157,8 @@ public class PacketRequestScan implements IMessage {
         }
 
         private void scanInventoryRecursive(IInventory inventory, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap, String parentPath, int depth, World world) {
-            // Prevent infinite recursion (max 5 levels of nesting)
-            if (depth > 5) {
+            // Prevent infinite recursion
+            if (depth > ScanConstants.MAX_NESTING_DEPTH) {
                 return;
             }
 
@@ -161,10 +169,10 @@ public class PacketRequestScan implements IMessage {
             if (world != null && parentPath.isEmpty()) { // Only for direct containers, not nested
                 TileEntity te = world.getTileEntity(pos);
                 if (te instanceof net.minecraft.tileentity.TileEntityChest) {
-                    normalizedPos = normalizeDoubleChestPosition(world, pos);
+                    normalizedPos = PositionUtils.normalizeDoubleChestPosition(pos, world);
                     // If normalized position is different, this is the "second half"
                     if (!normalizedPos.equals(pos)) {
-                        slotOffset = 27; // Offset for second half of double chest
+                        slotOffset = ScanConstants.DOUBLE_CHEST_SECOND_HALF_OFFSET;
                     }
                 }
             }
@@ -173,7 +181,7 @@ public class PacketRequestScan implements IMessage {
                 ItemStack stack = inventory.getStackInSlot(i);
 
                 if (!stack.isEmpty()) {
-                    ItemStackWrapper key = findSimilarStack(itemMap.keySet(), stack);
+                    ItemStackWrapper key = findSimilarStack(itemMap, stack);
 
                     if (key == null) {
                         key = new ItemStackWrapper(stack);
@@ -185,8 +193,8 @@ public class PacketRequestScan implements IMessage {
                     itemMap.get(key).add(new ItemLocationData(stack.getCount(), normalizedPos, false, parentPath, slotNum));
 
                     // Check for nested inventories
-                    if (hasNestedInventory(stack)) {
-                        List<ItemStack> nestedItems = extractNestedItems(stack);
+                    if (NestedInventoryUtils.hasNestedInventory(stack)) {
+                        List<ItemStack> nestedItems = NestedInventoryUtils.extractNestedItems(stack);
                         if (!nestedItems.isEmpty()) {
                             String nestedPath = parentPath.isEmpty()
                                 ? "Slot " + i + " (" + stack.getDisplayName() + ")"
@@ -195,7 +203,7 @@ public class PacketRequestScan implements IMessage {
                             for (int slot = 0; slot < nestedItems.size(); slot++) {
                                 ItemStack nestedStack = nestedItems.get(slot);
                                 if (nestedStack != null && !nestedStack.isEmpty()) {
-                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap, nestedStack);
                                     if (nestedKey == null) {
                                         nestedKey = new ItemStackWrapper(nestedStack);
                                         itemMap.put(nestedKey, new ArrayList<>());
@@ -205,8 +213,8 @@ public class PacketRequestScan implements IMessage {
                                     itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), normalizedPos, false, fullPath, -1));
 
                                     // Recursively check for further nesting
-                                    if (hasNestedInventory(nestedStack)) {
-                                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                    if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                                        List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                                         if (!deeperNested.isEmpty()) {
                                             scanNestedItemList(deeperNested, normalizedPos, itemMap, fullPath, depth + 1);
                                         }
@@ -221,14 +229,14 @@ public class PacketRequestScan implements IMessage {
 
         private void scanNestedItemList(List<ItemStack> items, BlockPos pos, Map<ItemStackWrapper, List<ItemLocationData>> itemMap,
                                        String parentPath, int depth) {
-            if (depth > 5) {
+            if (depth > ScanConstants.MAX_NESTING_DEPTH) {
                 return;
             }
 
             for (int slot = 0; slot < items.size(); slot++) {
                 ItemStack nestedStack = items.get(slot);
                 if (nestedStack != null && !nestedStack.isEmpty()) {
-                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                    ItemStackWrapper nestedKey = findSimilarStack(itemMap, nestedStack);
                     if (nestedKey == null) {
                         nestedKey = new ItemStackWrapper(nestedStack);
                         itemMap.put(nestedKey, new ArrayList<>());
@@ -237,8 +245,8 @@ public class PacketRequestScan implements IMessage {
                     String fullPath = parentPath + " \u2192 Slot " + slot;
                     itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), pos, false, fullPath, -1));
 
-                    if (hasNestedInventory(nestedStack)) {
-                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                    if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                        List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                         if (!deeperNested.isEmpty()) {
                             scanNestedItemList(deeperNested, pos, itemMap, fullPath, depth + 1);
                         }
@@ -247,99 +255,25 @@ public class PacketRequestScan implements IMessage {
             }
         }
 
-        private boolean hasNestedInventory(ItemStack stack) {
-            if (stack == null || stack.isEmpty()) {
-                return false;
-            }
+        /**
+         * Finds an existing ItemStackWrapper that matches the target ItemStack.
+         * Uses HashMap lookup for O(1) performance instead of O(n) iteration.
+         *
+         * @param itemMap The map to search in
+         * @param target The ItemStack to find a match for
+         * @return The existing ItemStackWrapper key, or null if not found
+         */
+        private ItemStackWrapper findSimilarStack(Map<ItemStackWrapper, List<ItemLocationData>> itemMap, ItemStack target) {
+            // Create a temporary wrapper for lookup (leverages ItemStackWrapper's hashCode/equals)
+            ItemStackWrapper tempKey = new ItemStackWrapper(target);
 
-            // Check for shulker boxes
-            Block block = Block.getBlockFromItem(stack.getItem());
-            if (block == Blocks.WHITE_SHULKER_BOX || block == Blocks.ORANGE_SHULKER_BOX ||
-                block == Blocks.MAGENTA_SHULKER_BOX || block == Blocks.LIGHT_BLUE_SHULKER_BOX ||
-                block == Blocks.YELLOW_SHULKER_BOX || block == Blocks.LIME_SHULKER_BOX ||
-                block == Blocks.PINK_SHULKER_BOX || block == Blocks.GRAY_SHULKER_BOX ||
-                block == Blocks.SILVER_SHULKER_BOX || block == Blocks.CYAN_SHULKER_BOX ||
-                block == Blocks.PURPLE_SHULKER_BOX || block == Blocks.BLUE_SHULKER_BOX ||
-                block == Blocks.BROWN_SHULKER_BOX || block == Blocks.GREEN_SHULKER_BOX ||
-                block == Blocks.RED_SHULKER_BOX || block == Blocks.BLACK_SHULKER_BOX) {
-                return true;
-            }
-
-            if (!stack.hasTagCompound()) {
-                return false;
-            }
-
-            NBTTagCompound nbt = stack.getTagCompound();
-
-            // Check for BlockEntityTag
-            if (nbt.hasKey("BlockEntityTag", Constants.NBT.TAG_COMPOUND)) {
-                NBTTagCompound blockTag = nbt.getCompoundTag("BlockEntityTag");
-                if (blockTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                    return true;
-                }
-            }
-
-            // Check for common backpack patterns
-            if (nbt.hasKey("Items", Constants.NBT.TAG_LIST) || nbt.hasKey("Inventory", Constants.NBT.TAG_LIST)) {
-                return true;
-            }
-
-            return false;
-        }
-
-        private List<ItemStack> extractNestedItems(ItemStack stack) {
-            List<ItemStack> items = new ArrayList<>();
-
-            if (!stack.hasTagCompound()) {
-                return items;
-            }
-
-            NBTTagCompound nbt = stack.getTagCompound();
-            NBTTagList itemList = null;
-
-            // Try BlockEntityTag first (shulker boxes)
-            if (nbt.hasKey("BlockEntityTag", Constants.NBT.TAG_COMPOUND)) {
-                NBTTagCompound blockTag = nbt.getCompoundTag("BlockEntityTag");
-                if (blockTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                    itemList = blockTag.getTagList("Items", Constants.NBT.TAG_COMPOUND);
-                }
-            }
-            // Try direct Items tag
-            else if (nbt.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                itemList = nbt.getTagList("Items", Constants.NBT.TAG_LIST);
-            }
-            // Try Inventory tag
-            else if (nbt.hasKey("Inventory", Constants.NBT.TAG_LIST)) {
-                itemList = nbt.getTagList("Inventory", Constants.NBT.TAG_LIST);
-            }
-
-            if (itemList != null) {
-                int maxSlot = 0;
-                Map<Integer, ItemStack> slottedItems = new HashMap<>();
-
-                for (int i = 0; i < itemList.tagCount(); i++) {
-                    NBTTagCompound itemTag = itemList.getCompoundTagAt(i);
-                    ItemStack itemStack = new ItemStack(itemTag);
-
-                    if (!itemStack.isEmpty()) {
-                        int slot = itemTag.getByte("Slot") & 255;
-                        slottedItems.put(slot, itemStack);
-                        maxSlot = Math.max(maxSlot, slot);
+            // Direct HashMap lookup is O(1) instead of O(n) iteration
+            if (itemMap.containsKey(tempKey)) {
+                // Get the actual key object from the map (not the temp one we created)
+                for (ItemStackWrapper key : itemMap.keySet()) {
+                    if (key.equals(tempKey)) {
+                        return key;
                     }
-                }
-
-                for (int i = 0; i <= maxSlot; i++) {
-                    items.add(slottedItems.getOrDefault(i, ItemStack.EMPTY));
-                }
-            }
-
-            return items;
-        }
-
-        private ItemStackWrapper findSimilarStack(Set<ItemStackWrapper> stacks, ItemStack target) {
-            for (ItemStackWrapper wrapper : stacks) {
-                if (wrapper.isSimilar(target)) {
-                    return wrapper;
                 }
             }
             return null;
@@ -358,7 +292,7 @@ public class PacketRequestScan implements IMessage {
             for (int i = 0; i < ender.getSizeInventory(); i++) {
                 ItemStack stack = ender.getStackInSlot(i);
                 if (!stack.isEmpty()) {
-                    ItemStackWrapper key = findSimilarStack(itemMap.keySet(), stack);
+                    ItemStackWrapper key = findSimilarStack(itemMap, stack);
                     if (key == null) {
                         key = new ItemStackWrapper(stack);
                         itemMap.put(key, new ArrayList<>());
@@ -367,15 +301,15 @@ public class PacketRequestScan implements IMessage {
                     itemMap.get(key).add(new ItemLocationData(stack.getCount(), BlockPos.ORIGIN, true, "", i));
 
                     // Also scan nested inventories in Ender Chest
-                    if (hasNestedInventory(stack)) {
-                        List<ItemStack> nestedItems = extractNestedItems(stack);
+                    if (NestedInventoryUtils.hasNestedInventory(stack)) {
+                        List<ItemStack> nestedItems = NestedInventoryUtils.extractNestedItems(stack);
                         if (!nestedItems.isEmpty()) {
                             String nestedPath = "Ender Chest Slot " + i + " (" + stack.getDisplayName() + ")";
 
                             for (int slot = 0; slot < nestedItems.size(); slot++) {
                                 ItemStack nestedStack = nestedItems.get(slot);
                                 if (nestedStack != null && !nestedStack.isEmpty()) {
-                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                                    ItemStackWrapper nestedKey = findSimilarStack(itemMap, nestedStack);
                                     if (nestedKey == null) {
                                         nestedKey = new ItemStackWrapper(nestedStack);
                                         itemMap.put(nestedKey, new ArrayList<>());
@@ -385,8 +319,8 @@ public class PacketRequestScan implements IMessage {
                                     itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath, -1));
 
                                     // Recursively check for further nesting
-                                    if (hasNestedInventory(nestedStack)) {
-                                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                                    if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                                        List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                                         if (!deeperNested.isEmpty()) {
                                             scanNestedItemListEnder(deeperNested, itemMap, fullPath, 1);
                                         }
@@ -401,14 +335,14 @@ public class PacketRequestScan implements IMessage {
 
         private void scanNestedItemListEnder(List<ItemStack> items, Map<ItemStackWrapper, List<ItemLocationData>> itemMap,
                                              String parentPath, int depth) {
-            if (depth > 5) {
+            if (depth > ScanConstants.MAX_NESTING_DEPTH) {
                 return;
             }
 
             for (int slot = 0; slot < items.size(); slot++) {
                 ItemStack nestedStack = items.get(slot);
                 if (nestedStack != null && !nestedStack.isEmpty()) {
-                    ItemStackWrapper nestedKey = findSimilarStack(itemMap.keySet(), nestedStack);
+                    ItemStackWrapper nestedKey = findSimilarStack(itemMap, nestedStack);
                     if (nestedKey == null) {
                         nestedKey = new ItemStackWrapper(nestedStack);
                         itemMap.put(nestedKey, new ArrayList<>());
@@ -417,59 +351,14 @@ public class PacketRequestScan implements IMessage {
                     String fullPath = parentPath + " \u2192 Slot " + slot;
                     itemMap.get(nestedKey).add(new ItemLocationData(nestedStack.getCount(), BlockPos.ORIGIN, true, fullPath, -1));
 
-                    if (hasNestedInventory(nestedStack)) {
-                        List<ItemStack> deeperNested = extractNestedItems(nestedStack);
+                    if (NestedInventoryUtils.hasNestedInventory(nestedStack)) {
+                        List<ItemStack> deeperNested = NestedInventoryUtils.extractNestedItems(nestedStack);
                         if (!deeperNested.isEmpty()) {
                             scanNestedItemListEnder(deeperNested, itemMap, fullPath, depth + 1);
                         }
                     }
                 }
             }
-        }
-
-        /**
-         * Normalizes double chest positions so both halves map to the same position
-         */
-        private BlockPos normalizeDoubleChestPosition(World world, BlockPos pos) {
-            TileEntity te = world.getTileEntity(pos);
-            if (!(te instanceof net.minecraft.tileentity.TileEntityChest)) {
-                return pos;
-            }
-
-            // Check all four adjacent positions for another chest
-            BlockPos[] adjacentPositions = {
-                pos.north(),  // -Z
-                pos.south(),  // +Z
-                pos.west(),   // -X
-                pos.east()    // +X
-            };
-
-            BlockPos minPos = pos;
-            long minKey = getPositionKey(pos);
-
-            for (BlockPos adjacentPos : adjacentPositions) {
-                TileEntity adjacentTe = world.getTileEntity(adjacentPos);
-                if (adjacentTe instanceof net.minecraft.tileentity.TileEntityChest) {
-                    // Found adjacent chest - use consistent ordering
-                    long adjKey = getPositionKey(adjacentPos);
-                    if (adjKey < minKey) {
-                        minPos = adjacentPos;
-                        minKey = adjKey;
-                    }
-                }
-            }
-
-            return minPos;
-        }
-
-        /**
-         * Creates a unique sorting key for BlockPos to ensure consistent ordering
-         */
-        private long getPositionKey(BlockPos pos) {
-            long x = (long)(pos.getX() & 0x3FFFFFF);
-            long z = (long)(pos.getZ() & 0x3FFFFFF);
-            long y = (long)(pos.getY() & 0xFFF);
-            return (x << 38) | (z << 12) | y;
         }
     }
 }

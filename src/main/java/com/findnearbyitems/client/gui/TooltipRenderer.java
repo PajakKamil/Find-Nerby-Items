@@ -4,6 +4,7 @@ import com.findnearbyitems.FindNearbyItems;
 import com.findnearbyitems.config.ModConfig;
 import com.findnearbyitems.network.ItemLocationData;
 import com.findnearbyitems.util.PositionUtils;
+import com.findnearbyitems.util.ScanConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.resources.I18n;
@@ -26,7 +27,7 @@ public final class TooltipRenderer {
     // Debug logging throttle
     private static long lastTooltipDebugLogTime = 0;
     private static String lastLoggedItemName = "";
-    private static final long TOOLTIP_DEBUG_LOG_COOLDOWN_MS = 1000; // Log at most once per second per item
+    private static final long TOOLTIP_DEBUG_LOG_COOLDOWN_MS = ScanConstants.TOOLTIP_DEBUG_LOG_COOLDOWN_MS;
 
     /**
      * Draws a tooltip for an item showing its locations in containers.
@@ -228,11 +229,11 @@ public final class TooltipRenderer {
         if (!directContainerTotals.isEmpty()) {
             tooltip.add(I18n.format("gui.findnearbyitems.tooltip.foundin", directContainerTotals.size()));
 
-            // Show up to 3 direct container locations
+            // Show up to MAX_CONTAINERS direct container locations
             int count = 0;
             for (Map.Entry<BlockPos, Integer> entry : directContainerTotals.entrySet()) {
-                if (count >= 3) {
-                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (directContainerTotals.size() - 3)));
+                if (count >= ScanConstants.TOOLTIP_MAX_CONTAINERS) {
+                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (directContainerTotals.size() - ScanConstants.TOOLTIP_MAX_CONTAINERS)));
                     break;
                 }
                 BlockPos pos = entry.getKey();
@@ -248,8 +249,8 @@ public final class TooltipRenderer {
             tooltip.add(I18n.format("gui.findnearbyitems.tooltip.nested"));
             int shown = 0;
             for (String nestedLoc : nestedLocations) {
-                if (shown >= 5) {
-                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (nestedLocations.size() - 5)));
+                if (shown >= ScanConstants.TOOLTIP_MAX_NESTED_LOCATIONS) {
+                    tooltip.add(I18n.format("gui.findnearbyitems.tooltip.andmore", (nestedLocations.size() - ScanConstants.TOOLTIP_MAX_NESTED_LOCATIONS)));
                     break;
                 }
                 tooltip.add(nestedLoc);

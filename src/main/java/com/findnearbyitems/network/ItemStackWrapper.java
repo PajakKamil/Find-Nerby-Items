@@ -17,8 +17,12 @@ public class ItemStackWrapper {
     }
 
     public ItemStackWrapper(ItemStack stack) {
-        this.stack = stack.copy();
-        this.stack.setCount(1);
+        if (stack == null || stack.isEmpty()) {
+            this.stack = ItemStack.EMPTY;
+        } else {
+            this.stack = stack.copy();
+            this.stack.setCount(1);
+        }
         this.hashComputed = false;
     }
 
@@ -27,6 +31,12 @@ public class ItemStackWrapper {
     }
 
     public boolean isSimilar(ItemStack other) {
+        if (other == null || other.isEmpty()) {
+            return stack.isEmpty();
+        }
+        if (stack.isEmpty()) {
+            return false;
+        }
         if (stack.getItem() != other.getItem()) {
             return false;
         }
@@ -45,6 +55,9 @@ public class ItemStackWrapper {
 
     public void fromBytes(ByteBuf buf) {
         stack = ByteBufUtils.readItemStack(buf);
+        if (stack == null) {
+            stack = ItemStack.EMPTY;
+        }
         hashComputed = false; // Invalidate cache when reading new data
     }
 
