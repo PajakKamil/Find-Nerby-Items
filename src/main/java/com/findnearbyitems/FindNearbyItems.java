@@ -13,7 +13,7 @@ import org.apache.logging.log4j.Logger;
 public class FindNearbyItems {
     public static final String MODID = "findnearbyitems";
     public static final String NAME = "Find Nearby Items";
-    public static final String VERSION = "1.2.0";
+    public static final String VERSION = "1.2.1";
 
     @SidedProxy(clientSide = "com.findnearbyitems.proxy.ClientProxy", serverSide = "com.findnearbyitems.proxy.CommonProxy")
     public static CommonProxy proxy;
