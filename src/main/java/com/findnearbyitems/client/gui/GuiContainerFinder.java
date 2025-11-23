@@ -7,6 +7,7 @@ import com.findnearbyitems.network.ItemLocationData;
 import com.findnearbyitems.network.PacketHandler;
 import com.findnearbyitems.network.PacketRequestScan;
 import com.findnearbyitems.util.PositionUtils;
+import com.findnearbyitems.util.ScanConstants;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
@@ -512,7 +513,7 @@ public class GuiContainerFinder extends GuiScreen {
                     message.append("  [").append(pos.getX()).append(", ")
                            .append(pos.getY()).append(", ").append(pos.getZ()).append("]: ");
 
-                    if (allDetails.size() <= 3) {
+                    if (allDetails.size() <= ScanConstants.CHAT_MAX_SLOT_DETAILS) {
                         message.append(String.join(", ", allDetails));
                     } else {
                         message.append(I18n.format("gui.findnearbyitems.chat.totalin", totalInContainer, allDetails.size()));
@@ -520,8 +521,8 @@ public class GuiContainerFinder extends GuiScreen {
                     message.append("\n");
 
                     containerCount++;
-                    if (containerCount >= 5) {
-                        int remaining = worldContainerSlots.size() - 5;
+                    if (containerCount >= ScanConstants.CHAT_MAX_CONTAINER_DETAILS) {
+                        int remaining = worldContainerSlots.size() - ScanConstants.CHAT_MAX_CONTAINER_DETAILS;
                         if (remaining > 0) {
                             message.append(I18n.format("gui.findnearbyitems.chat.andmore", remaining)).append("\n");
                         }
@@ -582,7 +583,7 @@ public class GuiContainerFinder extends GuiScreen {
 
         if (endIndex > startIndex) {
             try {
-                return (Integer) Integer.parseInt(nestedPath.substring(startIndex, endIndex));
+                return Integer.parseInt(nestedPath.substring(startIndex, endIndex));
             } catch (NumberFormatException e) {
                 return null;
             }

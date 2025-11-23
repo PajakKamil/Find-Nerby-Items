@@ -125,11 +125,11 @@ public final class NestedInventoryUtils {
         }
         // Try direct Items tag (some backpack mods)
         else if (nbt.hasKey("Items", Constants.NBT.TAG_LIST)) {
-            itemList = nbt.getTagList("Items", Constants.NBT.TAG_LIST);
+            itemList = nbt.getTagList("Items", Constants.NBT.TAG_COMPOUND);
         }
         // Try Inventory tag (other backpack mods)
         else if (nbt.hasKey("Inventory", Constants.NBT.TAG_LIST)) {
-            itemList = nbt.getTagList("Inventory", Constants.NBT.TAG_LIST);
+            itemList = nbt.getTagList("Inventory", Constants.NBT.TAG_COMPOUND);
         }
 
         if (itemList != null) {

@@ -267,14 +267,10 @@ public class PacketRequestScan implements IMessage {
             // Create a temporary wrapper for lookup (leverages ItemStackWrapper's hashCode/equals)
             ItemStackWrapper tempKey = new ItemStackWrapper(target);
 
-            // Direct HashMap lookup is O(1) instead of O(n) iteration
+            // Direct HashMap lookup is O(1) - if key exists, return it directly
+            // The temp key is equivalent to any existing key due to equals() implementation
             if (itemMap.containsKey(tempKey)) {
-                // Get the actual key object from the map (not the temp one we created)
-                for (ItemStackWrapper key : itemMap.keySet()) {
-                    if (key.equals(tempKey)) {
-                        return key;
-                    }
-                }
+                return tempKey;
             }
             return null;
         }
